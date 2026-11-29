@@ -12,12 +12,13 @@ vertical 9:16 clips (facecam on top, gameplay below).
    replay.
 3. Start. For live streams, the tool records to `buffer/`, monitors chat, and
    saves clips in `clips/`. For replays, the tool downloads the chat replay
-   first, detects spikes, then downloads only the video segments around those
-   spikes.
+   first (the graph fills while it downloads), detects spikes, then downloads
+   only the video segments around those spikes.
 4. On the first clip, check the result. If the facecam or gameplay is cropped
-   incorrectly, adjust the rect in the dashboard: click **Grab frame**, then set
-   x/y/w/h (percent) until the green box fits the webcam and the blue box fits
-   the gameplay, then **Save crop**. Rects are stored per channel.
+   incorrectly, adjust the rect in the dashboard: click **Grab frame** (a replay
+   shows the video thumbnail), then set x/y/w/h (percent) until the green box
+   fits the webcam and the blue box fits the gameplay, then **Save crop**. Rects
+   are stored per channel.
 5. Set the subtitle Y position and size in the **Subtitle** fieldset (y % of the
    output height, font size in px), then **Save subtitle**. The yellow dashed
    line in the preview marks the subtitle position. The **Subtitle: ON/OFF**

@@ -83,13 +83,13 @@ def test_chat_problem_flags_dead_stalled_and_unstarted(tmp_path):
     m.started_wall = now - 100
     m._chat_since = now - 100
     m.chat = FakeChat(alive=False)
-    assert m._chat_problem(now) == "chat mati"
+    assert m._chat_problem(now) == "chat died"
     m.chat = FakeChat(started=True, last=now - 31)
-    assert m._chat_problem(now) == "chat macet >30 detik"
+    assert m._chat_problem(now) == "chat stalled >30 seconds"
     m.chat = FakeChat(started=True, last=now)
     assert m._chat_problem(now) is None
     m.chat = FakeChat(started=False)
-    assert m._chat_problem(now) == "chat belum terbaca setelah 30 detik"
+    assert m._chat_problem(now) == "chat not read after 30 seconds"
 
 
 def test_save_config_clamps_and_persists(tmp_path):

@@ -71,7 +71,7 @@ def transcribe(audio: Path, model_size: str = "small", language: str | None = No
         msg = str(exc).lower()
         if _cpu_only or not any(k in msg for k in ("cublas", "cudnn", "cuda", ".dll")):
             raise
-        print(f"CUDA tidak bisa dipakai ({exc}); pindah ke CPU.")
+        print(f"CUDA unavailable ({exc}); switching to CPU.")
         _cpu_only = True
         return _run(_model_cpu(model_size), samples, language)
 

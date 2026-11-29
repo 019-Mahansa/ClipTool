@@ -11,17 +11,19 @@ Pantau live YouTube, deteksi lonjakan live chat, potong klip vertikal 9:16
 2. Tempel URL live YouTube: bisa live yang sedang jalan, atau replay live yang
    sudah selesai.
 3. Start. Untuk live: tool merekam ke `buffer/`, memantau chat, dan menyimpan
-   klip di `clips/`. Untuk replay: tool mengunduh chat replay dulu, mendeteksi
-   lonjakan, lalu hanya mengunduh bagian video di sekitar lonjakan.
+   klip di `clips/`. Untuk replay: tool mengunduh chat replay dulu (grafik
+   terisi sambil mengunduh), mendeteksi lonjakan, lalu hanya mengunduh bagian
+   video di sekitar lonjakan.
 4. Saat klip pertama, cek hasilnya. Kalau facecam/gameplay kepotong, atur
-   rect-nya di dashboard: klik **Ambil frame**, lalu isi x/y/w/h (persen)
-   sampai kotak hijau pas di webcam dan kotak biru pas di gameplay, lalu
-   **Simpan crop**. Rect disimpan per channel.
+   rect-nya di dashboard: klik **Grab frame** (di replay yang tampil adalah
+   thumbnail video), lalu isi x/y/w/h (persen) sampai kotak hijau pas di webcam
+   dan kotak biru pas di gameplay, lalu **Save crop**. Rect disimpan per
+   channel.
 5. Posisi Y dan ukuran subtitle diatur di fieldset **Subtitle** (y % dari tinggi
-   output, ukuran font dalam px), lalu **Simpan subtitle**. Garis putus-putus
+   output, ukuran font dalam px), lalu **Save subtitle**. Garis putus-putus
    kuning di preview menandai posisi subtitle. Tombol **Subtitle: ON/OFF**
-   mematikan atau menyalakan subtitle untuk klip berikutnya. **Simpan crop**
-   juga menyimpan subtitle yang belum di-save.
+   mematikan atau menyalakan subtitle untuk klip berikutnya. **Save crop** juga
+   menyimpan subtitle yang belum di-save. Dashboard memakai bahasa Inggris.
 
 ## Setelan
 

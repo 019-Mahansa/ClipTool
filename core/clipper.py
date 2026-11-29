@@ -208,7 +208,7 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
     if not encoders:
         list_file.unlink(missing_ok=True)
         (workdir / f"sub_{stem}.ass").unlink(missing_ok=True)
-        raise RuntimeError("tidak ada encoder video yang bisa dipakai; cek instalasi ffmpeg")
+        raise RuntimeError("no usable video encoder; check your ffmpeg install")
 
     last_error = ""
     for enc in encoders:
@@ -218,12 +218,12 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
         if res.returncode == 0:
             break
         last_error = (res.stderr or "").strip()[-800:]
-        log(f"encoder {enc[1]} gagal, coba berikutnya: {last_error[-300:]}")
+        log(f"encoder {enc[1]} failed, trying next: {last_error[-300:]}")
         out_path.unlink(missing_ok=True)
     else:
         list_file.unlink(missing_ok=True)
         (workdir / f"sub_{stem}.ass").unlink(missing_ok=True)
-        raise RuntimeError(last_error or "ffmpeg gagal")
+        raise RuntimeError(last_error or "ffmpeg failed")
 
     list_file.unlink(missing_ok=True)
     (workdir / f"sub_{stem}.ass").unlink(missing_ok=True)
