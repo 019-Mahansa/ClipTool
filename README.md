@@ -2,7 +2,7 @@
 
 **English** | [Bahasa Indonesia](README.id.md)
 
-![Live Clipper banner](assets/banner.png)
+![Live Clipper banner](assets/banner.webp)
 
 [Live dashboard preview](https://erezeth.github.io/GTA6ClipTool/) (static demo,
 sample data).
