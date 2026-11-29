@@ -2,6 +2,9 @@
 
 **English** | [Bahasa Indonesia](README.id.md)
 
+[Live dashboard preview](https://erezeth.github.io/GTA6ClipTool/) (static demo,
+sample data).
+
 Monitor YouTube live streams, detect live chat spikes, and automatically cut
 vertical 9:16 clips (facecam on top, gameplay below).
 
@@ -82,3 +85,7 @@ python -m venv .venv
 `clips/test_manual.mp4`, using the last saved channel rects and the subtitle
 settings from `config.json` (ON/OFF, `subtitle_y`, `subtitle_size`). Run it while
 the dashboard is LIVE so the buffer is filled.
+
+`preview/index.html` is the static dashboard preview. `.github/workflows/pages.yml`
+deploys it to GitHub Pages on push to `main` (enable **Settings → Pages → Source:
+GitHub Actions**).

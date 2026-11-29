@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Live Clipper - Dashboard Preview</title>
+<!-- shortcut: standalone demo copies static/style.css inline; if the dashboard CSS changes, update this block too -->
+<style>
+:root {
+  --bg: #0d0f12;
+  --card: #15181d;
+  --line: #242a32;
+  --text: #e6e9ee;
+  --dim: #8b94a3;
+  --accent: #6ee7a8;
+  --danger: #ff6b6b;
+  --warn: #ffc857;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+header { display: flex; align-items: center; gap: 14px; padding: 14px 20px; border-bottom: 1px solid var(--line); position: sticky; top: 0; background: rgba(13, 15, 18, .92); backdrop-filter: blur(6px); z-index: 5; }
+.brand { font-weight: 700; letter-spacing: .14em; font-size: 13px; }
+.meta { color: var(--dim); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uptime { color: var(--dim); font-variant-numeric: tabular-nums; }
+.pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; border: 1px solid var(--line); color: var(--dim); }
+.pill.live { color: #0d0f12; background: var(--accent); border-color: var(--accent); }
+.pill.demo { color: var(--warn); border-color: var(--warn); }
+main { display: grid; gap: 16px; padding: 20px; max-width: 1200px; margin: 0 auto; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); font-weight: 600; }
+.controls { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.controls input { flex: 1; min-width: 260px; }
+input, button { font: inherit; color: var(--text); background: #0f1216; border: 1px solid var(--line); border-radius: 7px; padding: 9px 12px; }
+button { cursor: pointer; }
+button.primary { background: var(--accent); color: #0d0f12; border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .45; cursor: default; }
+.error { color: var(--danger); flex-basis: 100%; min-height: 1em; }
+.stats .big { font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.stats .big small { font-size: 14px; color: var(--dim); font-weight: 400; margin-left: 8px; }
+.stats .sub { color: var(--dim); margin: 8px 0 12px; }
+.stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+#spark { width: 100%; height: 120px; display: block; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+.clip { background: #0f1216; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.clip .thumb { width: 100%; aspect-ratio: 9/16; display: grid; place-items: center; color: #8b94a3; font-size: 12px; letter-spacing: .1em; }
+.clip .cap { padding: 8px 10px; font-size: 12px; color: var(--dim); }
+.clip .cap b { color: var(--text); }
+.empty { color: var(--dim); }
+.rectrow { display: grid; grid-template-columns: minmax(280px, 640px) 1fr; gap: 18px; align-items: start; }
+.previewwrap { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
+#preview { width: 100%; display: block; }
+.rectinputs { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.rectinputs label { color: var(--dim); display: flex; align-items: center; gap: 6px; }
+.rectinputs input { width: 68px; }
+.rectinputs fieldset { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.rectinputs legend { color: var(--dim); font-size: 12px; padding: 0 4px; }
+.rectinputs fieldset.webcam { border-color: #2f5f4a; }
+.rectinputs fieldset.gameplay { border-color: #2a4a70; }
+.rectinputs fieldset.subtitle { border-color: #5a4a2a; }
+.rectactions { display: flex; gap: 8px; flex-basis: 100%; }
+.hint { flex-basis: 100%; color: var(--dim); font-size: 12px; margin: 4px 0 0; }
+pre#log { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.5 ui-monospace, Consolas, monospace; color: var(--dim); white-space: pre-wrap; }
+.demo-note { color: var(--dim); font-size: 12px; text-align: center; }
+.demo-note a { color: var(--accent); }
+@media (max-width: 760px) { .rectrow { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">LIVE CLIPPER</div>
+  <div id="status" class="pill live">live</div>
+  <div class="pill demo">demo</div>
+  <div id="meta" class="meta">GTA 6 GAMEPLAY #14 - Windah Basudara</div>
+  <div id="uptime" class="uptime">00:42:17</div>
+</header>
+
+<main>
+  <section class="card controls">
+    <input id="url" value="https://www.youtube.com/watch?v=QZQAyvjYiJc" disabled>
+    <button id="start" class="primary" disabled>Start</button>
+    <button id="stop" disabled>Stop</button>
+    <div id="error" class="error"></div>
+  </section>
+
+  <section class="card stats">
+    <div class="big"><span id="rate">14.8</span><small>msg/s</small></div>
+    <div class="sub">baseline <b id="baseline">6.2</b> &middot; trigger &ge; <b id="threshold">18.6</b>
+      &middot; <b id="messages">12843</b> messages &middot; <b id="scheduled">7</b> clips scheduled</div>
+    <canvas id="spark" width="900" height="120"></canvas>
+  </section>
+
+  <section class="card">
+    <h2>Clips <span id="clipcount" class="dim">(3)</span></h2>
+    <div id="clips" class="grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>Crop <span id="ch" class="dim">Windah Basudara</span></h2>
+    <div class="rectrow">
+      <div class="previewwrap">
+        <canvas id="preview" width="640" height="360"></canvas>
+      </div>
+      <div class="rectinputs">
+        <fieldset class="webcam">
+          <legend>Webcam (top)</legend>
+          <label>x <input id="wx" type="number" value="68" disabled></label>
+          <label>y <input id="wy" type="number" value="3" disabled></label>
+          <label>w <input id="ww" type="number" value="29" disabled></label>
+          <label>h <input id="wh" type="number" value="40" disabled></label>
+        </fieldset>
+        <fieldset class="gameplay">
+          <legend>Gameplay (bottom)</legend>
+          <label>x <input id="gx" type="number" value="0" disabled></label>
+          <label>y <input id="gy" type="number" value="0" disabled></label>
+          <label>w <input id="gw" type="number" value="100" disabled></label>
+          <label>h <input id="gh" type="number" value="100" disabled></label>
+        </fieldset>
+        <fieldset class="subtitle">
+          <legend>Subtitle</legend>
+          <label>y % <input id="suby" type="number" value="51" disabled></label>
+          <label>size <input id="subsize" type="number" value="76" disabled></label>
+          <button id="subtogg" type="button" disabled>Subtitle: ON</button>
+          <button id="savesub" disabled>Save subtitle</button>
+        </fieldset>
+        <div class="rectactions">
+          <button id="save" disabled>Save crop</button>
+          <button id="refresh" disabled>Grab frame</button>
+        </div>
+        <p class="hint">Values are percent of the source frame. Green box = webcam, blue = gameplay.
+          Subtitle: y % of the output height, font size in px.
+          Click Grab frame once the stream is running to calibrate.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <pre id="log"></pre>
+  </section>
+
+  <p class="demo-note">Static preview with sample data. Run <code>run.bat</code> for the real dashboard.
+    <a href="https://github.com/erezeth/GTA6ClipTool">Back to repository</a></p>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const curve = Array.from({ length: 180 }, (_, i) =>
+  6 + 4 * Math.sin(i / 9) + 3 * Math.sin(i / 2.7) +
+  (i > 96 && i < 116 ? 9 : 0) + (i > 40 && i < 50 ? 5 : 0));
+
+function drawSpark() {
+  const c = $("spark");
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height;
+  const baseline = 6.2, threshold = 18.6;
+  const max = Math.max(26, threshold * 1.4);
+  const x = (i) => (i / (curve.length - 1)) * w;
+  const y = (v) => h - (v / max) * (h - 8) - 4;
+
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "#242a32";
+  ctx.beginPath(); ctx.moveTo(0, y(baseline)); ctx.lineTo(w, y(baseline)); ctx.stroke();
+
+  ctx.strokeStyle = "#ffc857";
+  ctx.setLineDash([6, 6]);
+  ctx.beginPath(); ctx.moveTo(0, y(threshold)); ctx.lineTo(w, y(threshold)); ctx.stroke();
+  ctx.setLineDash([]);
+
+  ctx.strokeStyle = "#6ee7a8";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  curve.forEach((v, i) => (i ? ctx.lineTo(x(i), y(v)) : ctx.moveTo(x(i), y(v))));
+  ctx.stroke();
+}
+
+function drawPreview() {
+  const c = $("preview");
+  const ctx = c.getContext("2d");
+  const w = c.width, h = c.height;
+
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, "#18222e");
+  sky.addColorStop(1, "#0f141a");
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#232c38";
+  ctx.fillRect(0, h * 0.62, w, h * 0.38);
+  ctx.fillStyle = "#2b3644";
+  ctx.fillRect(w * 0.08, h * 0.7, w * 0.2, h * 0.12);
+  ctx.fillRect(w * 0.62, h * 0.66, w * 0.28, h * 0.2);
+  ctx.fillStyle = "#4a5666";
+  ctx.font = "bold 13px Segoe UI, sans-serif";
+  ctx.fillText("SAMPLE GAMEPLAY FRAME", 12, h - 14);
+
+  const box = (rect, color, label) => {
+    const bx = rect.x * w, by = rect.y * h, bw = rect.w * w, bh = rect.h * h;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(bx, by, bw, bh);
+    ctx.fillStyle = color;
+    ctx.font = "bold 12px Segoe UI, sans-serif";
+    ctx.fillText(label, bx + 4, by + 14);
+  };
+  box({ x: 0, y: 0, w: 1, h: 1 }, "#5aa9ff", "gameplay");
+  box({ x: 0.68, y: 0.03, w: 0.29, h: 0.40 }, "#6ee7a8", "webcam");
+
+  const sy = 0.51 * h;
+  ctx.save();
+  ctx.strokeStyle = "#ffc857";
+  ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(0, sy); ctx.lineTo(w, sy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#ffc857";
+  ctx.font = "bold 14px Arial, sans-serif";
+  ctx.textAlign = "center";
+  ctx.fillText("Subtitle", w / 2, sy + 5);
+  ctx.restore();
+}
+
+const clips = [
+  { score: "3.4", rate: "27.0", at: "2026-11-28 11:38:57", h: 210 },
+  { score: "2.0", rate: "16.1", at: "2026-11-28 11:41:03", h: 250 },
+  { score: "1.6", rate: "12.4", at: "2026-11-28 11:52:44", h: 230 },
+];
+
+function renderClips() {
+  const box = $("clips");
+  box.innerHTML = "";
+  clips.forEach((clip, i) => {
+    const el = document.createElement("div");
+    el.className = "clip";
+    const hue = 150 + i * 35;
+    el.innerHTML =
+      `<div class="thumb" style="background:linear-gradient(160deg,hsl(${hue},28%,22%),hsl(${hue + 40},32%,12%))">CLIP ${i + 1}</div>
+       <div class="cap"><b>score ${clip.score}</b> &middot; ${clip.rate} msg/s<br>${clip.at}</div>`;
+    box.appendChild(el);
+  });
+}
+
+$("log").textContent = [
+  "12:04:01 resolve URL...",
+  "12:04:03 live: GTA 6 GAMEPLAY #14 - Windah Basudara",
+  "12:04:05 recording started",
+  "12:17:42 spike 27.0 msg/s (baseline 6.2)",
+  "12:18:39 clip saved: Windah_Basudara_1795334997.mp4 (7 segments)",
+  "12:26:10 spike 16.1 msg/s (baseline 6.2)",
+  "12:27:07 clip saved: Windah_Basudara_1795444988.mp4 (6 segments)",
+].join("\n");
+
+drawSpark();
+drawPreview();
+renderClips();
+</script>
+</body>
+</html>

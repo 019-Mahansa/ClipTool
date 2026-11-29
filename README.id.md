@@ -2,6 +2,9 @@
 
 **Bahasa Indonesia** | [English](README.md)
 
+[Preview dashboard](https://erezeth.github.io/GTA6ClipTool/) (demo statis, data
+contoh).
+
 Pantau live YouTube, deteksi lonjakan live chat, potong klip vertikal 9:16
 (facecam di atas, gameplay di bawah) otomatis.
 
@@ -78,3 +81,7 @@ python -m venv .venv
 `clips/test_manual.mp4`, memakai rect channel yang terakhir disimpan dan setting
 subtitle dari `config.json` (ON/OFF, `subtitle_y`, `subtitle_size`). Jalankan
 saat dashboard sedang LIVE supaya buffer terisi.
+
+`preview/index.html` adalah preview dashboard statis. `.github/workflows/pages.yml`
+men-deploy-nya ke GitHub Pages saat push ke `main` (aktifkan **Settings → Pages →
+Source: GitHub Actions**).

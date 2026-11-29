@@ -6,3 +6,4 @@ clips/
 __pycache__/
 .pytest_cache/
 *.log
+docs/
