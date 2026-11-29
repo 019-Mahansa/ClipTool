@@ -2,11 +2,28 @@
 
 **English** | [Bahasa Indonesia](README.id.md)
 
+![Live Clipper banner](assets/banner.png)
+
 [Live dashboard preview](https://erezeth.github.io/GTA6ClipTool/) (static demo,
 sample data).
 
 Monitor YouTube live streams, detect live chat spikes, and automatically cut
 vertical 9:16 clips (facecam on top, gameplay below).
+
+## Features
+
+- Works with an ongoing live stream or a finished live replay.
+- Watches live chat through yt-dlp and detects rate spikes with a configurable
+  window, baseline, multiplier, and cooldown.
+- Cuts 9:16 clips automatically: facecam on top, gameplay below.
+- Saves crop presets per channel so each streamer keeps their own layout.
+- Replay mode downloads the chat replay first, then only the video sections
+  around detected spikes.
+- Auto subtitles with faster-whisper, with adjustable Y position, size, and
+  ON/OFF toggle.
+- Local dashboard with a live chat graph, clip grid, crop calibration preview,
+  and log pane.
+- Automatic video encoder detection (NVENC, libx264, openh264, mpeg4).
 
 ## Usage
 

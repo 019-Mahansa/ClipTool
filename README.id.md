@@ -2,11 +2,28 @@
 
 **Bahasa Indonesia** | [English](README.md)
 
+![Banner Live Clipper](assets/banner.png)
+
 [Preview dashboard](https://erezeth.github.io/GTA6ClipTool/) (demo statis, data
 contoh).
 
 Pantau live YouTube, deteksi lonjakan live chat, potong klip vertikal 9:16
 (facecam di atas, gameplay di bawah) otomatis.
+
+## Fitur
+
+- Bisa untuk live yang sedang jalan atau replay live yang sudah selesai.
+- Memantau live chat lewat yt-dlp dan mendeteksi lonjakan rate dengan window,
+  baseline, pengali, dan cooldown yang bisa diatur.
+- Memotong klip 9:16 otomatis: facecam di atas, gameplay di bawah.
+- Menyimpan preset crop per channel, jadi tiap streamer punya layout sendiri.
+- Mode replay mengunduh chat replay dulu, lalu hanya bagian video di sekitar
+  lonjakan yang diunduh.
+- Auto subtitle dengan faster-whisper, posisi Y, ukuran, dan tombol ON/OFF bisa
+  diatur.
+- Dashboard lokal dengan grafik chat live, grid klip, preview kalibrasi crop,
+  dan panel log.
+- Deteksi encoder video otomatis (NVENC, libx264, openh264, mpeg4).
 
 ## Pakai
 
