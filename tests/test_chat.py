@@ -1,6 +1,6 @@
 import threading
 
-from core.chat import ChatWatcher, _read_from, parse_messages
+from core.chat import ChatWatcher, _feed, _read_from, parse_messages
 
 
 def test_read_from_recovers_when_file_shrinks(tmp_path):
@@ -17,6 +17,16 @@ def test_read_from_reads_only_new_bytes(tmp_path):
     chunk, offset = _read_from(path, 2)
     assert chunk == b"cde"
     assert offset == 5
+
+
+def test_feed_keeps_partial_line_until_complete():
+    line = b'{"videoOffsetTimeMsec":"12000","addChatItemAction":{}}\n'
+    offsets, buf = _feed(b"", line[:20])
+    assert offsets == []
+    assert buf == line[:20]
+    offsets, buf = _feed(buf, line[20:])
+    assert offsets == [12.0]
+    assert buf == b""
 
 
 def test_chat_watcher_not_alive_before_start(tmp_path):

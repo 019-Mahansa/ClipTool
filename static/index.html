@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,7 +10,7 @@
 <header>
   <div class="brand">LIVE CLIPPER</div>
   <div id="status" class="pill idle">idle</div>
-  <div id="meta" class="meta">tempel URL live YouTube lalu Start</div>
+  <div id="meta" class="meta">Paste a YouTube live URL then Start</div>
   <div id="uptime" class="uptime"></div>
 </header>
 
@@ -25,13 +25,13 @@
   <section class="card stats">
     <div class="big"><span id="rate">0.0</span><small>msg/s</small></div>
     <div class="sub">baseline <b id="baseline">0.0</b> &middot; trigger &ge; <b id="threshold">8.0</b>
-      &middot; <b id="messages">0</b> pesan &middot; <b id="scheduled">0</b> klip dijadwalkan</div>
+      &middot; <b id="messages">0</b> messages &middot; <b id="scheduled">0</b> clips scheduled</div>
     <canvas id="spark" width="900" height="120"></canvas>
   </section>
 
   <section class="card">
-    <h2>Klip <span id="clipcount" class="dim"></span></h2>
-    <div id="clips" class="grid"><div class="empty">Belum ada klip.</div></div>
+    <h2>Clips <span id="clipcount" class="dim"></span></h2>
+    <div id="clips" class="grid"><div class="empty">No clips yet.</div></div>
   </section>
 
   <section class="card">
@@ -39,18 +39,18 @@
     <div class="rectrow">
       <div class="previewwrap">
         <canvas id="preview" width="640" height="360"></canvas>
-        <div id="nopreview" class="nopreview">belum ada frame live</div>
+        <div id="nopreview" class="nopreview">no frame yet</div>
       </div>
       <div class="rectinputs">
         <fieldset class="webcam">
-          <legend>Webcam (atas)</legend>
+          <legend>Webcam (top)</legend>
           <label>x <input id="wx" type="number" step="1" min="0" max="100"></label>
           <label>y <input id="wy" type="number" step="1" min="0" max="100"></label>
           <label>w <input id="ww" type="number" step="1" min="1" max="100"></label>
           <label>h <input id="wh" type="number" step="1" min="1" max="100"></label>
         </fieldset>
         <fieldset class="gameplay">
-          <legend>Gameplay (bawah)</legend>
+          <legend>Gameplay (bottom)</legend>
           <label>x <input id="gx" type="number" step="1" min="0" max="100"></label>
           <label>y <input id="gy" type="number" step="1" min="0" max="100"></label>
           <label>w <input id="gw" type="number" step="1" min="1" max="100"></label>
@@ -59,17 +59,17 @@
         <fieldset class="subtitle">
           <legend>Subtitle</legend>
           <label>y % <input id="suby" type="number" step="1" min="0" max="100"></label>
-          <label>ukuran <input id="subsize" type="number" step="1" min="20" max="200"></label>
+          <label>size <input id="subsize" type="number" step="1" min="20" max="200"></label>
           <button id="subtogg" type="button">Subtitle: ON</button>
-          <button id="savesub">Simpan subtitle</button>
+          <button id="savesub">Save subtitle</button>
         </fieldset>
         <div class="rectactions">
-          <button id="save">Simpan crop</button>
-          <button id="refresh">Ambil frame</button>
+          <button id="save">Save crop</button>
+          <button id="refresh">Grab frame</button>
         </div>
-        <p class="hint">Angka persen dari frame asli. Kotak hijau = webcam, biru = gameplay.
-          Subtitle: y % dari tinggi output, ukuran font dalam px.
-          Klik Ambil frame setelah live jalan untuk kalibrasi.</p>
+        <p class="hint">Values are percent of the source frame. Green box = webcam, blue = gameplay.
+          Subtitle: y % of the output height, font size in px.
+          Click Grab frame once the stream is running to calibrate.</p>
       </div>
     </div>
   </section>
@@ -79,7 +79,7 @@
     <pre id="log"></pre>
   </section>
 </main>
-<!-- shortcut: cache bust manual, naikkan ?v= tiap app.js berubah -->
-<script src="/static/app.js?v=4"></script>
+<!-- shortcut: manual cache bust, bump ?v= whenever app.js changes -->
+<script src="/static/app.js?v=6"></script>
 </body>
 </html>

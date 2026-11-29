@@ -1,4 +1,4 @@
-"""Rekam live YouTube jadi segmen 2 detik, plus utilitas resolve dan prune."""
+"""Record a YouTube live into 2-second segments, plus resolve and prune helpers."""
 from __future__ import annotations
 
 import json
@@ -15,7 +15,7 @@ def resolve(url: str) -> dict:
         [*YTDLP, "-J", "--no-warnings", "--no-playlist", url],
         capture_output=True, text=True, timeout=120)
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "yt-dlp gagal")
+        raise RuntimeError((res.stderr or "").strip()[-500:] or "yt-dlp failed")
     info = json.loads(res.stdout)
     return {
         "id": info.get("id", ""),
@@ -23,6 +23,8 @@ def resolve(url: str) -> dict:
         "channel": info.get("channel") or info.get("uploader") or "unknown",
         "live_status": info.get("live_status", ""),
         "is_live": info.get("live_status") in ("is_live", "is_upcoming") or bool(info.get("is_live")),
+        "thumbnail": info.get("thumbnail") or (
+            f"https://i.ytimg.com/vi/{info['id']}/hqdefault.jpg" if info.get("id") else ""),
     }
 
 
@@ -32,15 +34,15 @@ def _stream_urls(url: str) -> list[str]:
          "-f", "bv*+ba/b", url],
         capture_output=True, text=True, timeout=120)
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "gagal ambil stream URL")
+        raise RuntimeError((res.stderr or "").strip()[-500:] or "failed to get stream URL")
     urls = [line.strip() for line in res.stdout.splitlines() if line.strip()]
     if not urls:
-        raise RuntimeError("stream URL kosong")
+        raise RuntimeError("empty stream URL")
     return urls[:2]
 
 
 def download_section(url: str, start: float, end: float, out: Path) -> Path:
-    """Unduh hanya potongan [start, end] dari replay (detik video)."""
+    """Download only the [start, end] part of a replay (video seconds)."""
     res = subprocess.run(
         [*YTDLP, "--no-warnings", "--no-playlist",
          "--download-sections", f"*{start:g}-{end:g}",
@@ -51,7 +53,7 @@ def download_section(url: str, start: float, end: float, out: Path) -> Path:
     path = out if out.exists() else next(
         (p for p in out.parent.glob(out.stem + ".*") if p.is_file()), None)
     if res.returncode != 0 or path is None:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "gagal unduh potongan video")
+        raise RuntimeError((res.stderr or "").strip()[-500:] or "failed to download video section")
     return path
 
 
@@ -66,8 +68,8 @@ class Recorder:
         outdir.mkdir(parents=True, exist_ok=True)
         urls = _stream_urls(url)
         cmd = ["ffmpeg", "-hide_banner", "-loglevel", "warning", "-nostdin"]
-        # -copyts: jangan normalkan timestamp tiap input sendiri-sendiri.
-        # Tanpa ini audio/video dari dua manifest HLS bisa bergeser (audio delay).
+        # -copyts: do not normalize the timestamps of each input separately.
+        # Without it, audio/video from two HLS manifests can shift (audio delay).
         for u in urls:
             cmd += ["-copyts", "-i", u]
         if len(urls) > 1:

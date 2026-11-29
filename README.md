@@ -53,6 +53,9 @@ to the frame).
 - Requires ffmpeg in PATH. NVENC is used when available, otherwise it falls back
   to libx264.
 - Public streams only. Private or expiring URLs are not supported.
+- Age-restricted videos are not supported. yt-dlp fails with
+  `Sign in to confirm your age` and needs cookies (`--cookies-from-browser`) to
+  proceed.
 - Live: the buffer keeps only `pre + post + 60` seconds; clips are created when a
   spike occurs, not after the live stream ends. Clip length is limited by
   `max_clip` (50 seconds).

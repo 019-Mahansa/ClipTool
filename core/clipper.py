@@ -1,4 +1,4 @@
-"""Render klip vertikal 9:16: facecam di atas, gameplay di bawah."""
+"""Render vertical 9:16 clips: facecam on top, gameplay below."""
 from __future__ import annotations
 
 import subprocess
@@ -11,8 +11,9 @@ OUT_W, OUT_H = 1080, 1920
 FACE_H = 920
 GAME_H = OUT_H - FACE_H
 
-# Kandidat encoder H.264, tercepat/terbaik duluan. Opsi mengikuti encoder:
-# -cq hanya untuk NVENC, -crf hanya untuk x264, -b:v untuk openh264.
+# Encoder detection and fallback contributed by @019-Mahansa (commit 1441cdd).
+# H.264 encoder candidates, fastest/best first. Options depend on encoder:
+# -cq only for NVENC, -crf only for x264, -b:v for openh264.
 _ENCODERS: list[tuple[str, list[str]]] = [
     ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
                     "-cq", "21", "-b:v", "0"]),
@@ -26,10 +27,10 @@ _probe_lock = threading.Lock()
 
 
 def encoder_works(name: str) -> bool:
-    """True kalau encoder benar-benar bisa dipakai, bukan cuma terdaftar.
+    """True if the encoder can actually be used, not just listed.
 
-    `ffmpeg -encoders` tetap mencantumkan h264_nvenc walau tidak ada GPU/driver
-    NVIDIA, jadi encoder harus dicoba encode satu frame. Hasil di-cache.
+    `ffmpeg -encoders` still lists h264_nvenc even without an NVIDIA GPU/driver,
+    so the encoder must be tried on one frame. The result is cached.
     """
     with _probe_lock:
         if name in _probe_cache:
@@ -49,7 +50,7 @@ def encoder_works(name: str) -> bool:
 
 
 def video_encoders() -> list[list[str]]:
-    """Argumen encoder yang bisa dipakai, urut preferensi. Kosong kalau tidak ada."""
+    """Encoder arguments that work, in preference order. Empty if none."""
     return [args for name, args in _ENCODERS if encoder_works(name)]
 
 
@@ -113,16 +114,16 @@ def _has_audio(path: Path) -> bool:
 
 
 def _audio_chain(first_segment: Path) -> str:
-    """Koreksi audio yang datang terlambat/terlalu awal dari dua input HLS terpisah.
+    """Correct audio that arrives late/too early from two separate HLS inputs.
 
-    shortcut: hanya offset awal segmen pertama; kalau audio masih meleset di
-    tengah klip, perlu koreksi per segmen.
+    shortcut: only the start offset of the first segment; if audio still drifts
+    mid-clip, per-segment correction is needed.
     """
     vstart = _first_pts(first_segment, "v:0")
     astart = _first_pts(first_segment, "a:0")
     delta = (astart - vstart) if vstart is not None and astart is not None else 0.0
-    # Video dipetakan ke start-nya sendiri (setpts). Audio harus ikut video:
-    # audio yang mulai lebih lambat ditunda, yang mulai lebih awal dipotong.
+    # Video is mapped to its own start (setpts). Audio must follow video:
+    # audio that starts later is delayed, audio that starts earlier is trimmed.
     if delta > 0.05:
         ms = int(round(delta * 1000))
         return f"adelay={ms}|{ms},aresample=async=1:first_pts=0"
@@ -163,10 +164,10 @@ def _burn_subtitles(list_file: Path, workdir: Path, out_stem: str,
         write_ass(chunks, workdir / ass_name,
                   font_size=int(opts.get("size", 76)),
                   pos_y=float(opts.get("y", 0.51)))
-        log(f"subtitle: {len(chunks)} baris")
+        log(f"subtitle: {len(chunks)} lines")
         return f",ass={ass_name}"
     except Exception as exc:
-        log(f"subtitle dilewati: {exc}")
+        log(f"subtitle skipped: {exc}")
         return ""
     finally:
         wav.unlink(missing_ok=True)

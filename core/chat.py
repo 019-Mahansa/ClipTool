@@ -1,4 +1,4 @@
-"""Pantau live chat lewat fitur subtitle live_chat milik yt-dlp."""
+"""Watch live chat through yt-dlp's live_chat subtitle feature."""
 from __future__ import annotations
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 
 def _offset_seconds(obj: dict) -> float | None:
-    """Live: offset di level atas. Replay: di dalam replayChatItemAction."""
+    """Live: offset at the top level. Replay: inside replayChatItemAction."""
     ms = obj.get("videoOffsetTimeMsec")
     if ms is None:
         replay = obj.get("replayChatItemAction")
@@ -23,7 +23,7 @@ def _offset_seconds(obj: dict) -> float | None:
 
 
 def parse_messages(lines: list[bytes]) -> list[float]:
-    """Offset video (detik) untuk tiap pesan chat. Abaikan ticker dan baris rusak."""
+    """Video offset (seconds) for each chat message. Ignore tickers and broken lines."""
     offsets = []
     for line in lines:
         if b'"addChatItemAction"' not in line:
@@ -37,17 +37,60 @@ def parse_messages(lines: list[bytes]) -> list[float]:
     return offsets
 
 
-def download_chat(url: str, outdir: Path) -> Path:
-    """Unduh seluruh chat replay (stream yang sudah selesai) jadi satu file JSONL."""
+def _feed(buf: bytes, chunk: bytes) -> tuple[list[float], bytes]:
+    """Split new bytes into complete lines and keep the partial tail."""
+    buf += chunk
+    *lines, buf = buf.split(b"\n")
+    return parse_messages(lines), buf
+
+
+def download_chat(url: str, outdir: Path, on_progress=None,
+                  stop_event: threading.Event | None = None) -> Path:
+    """Download the whole chat replay, reporting offsets as they arrive."""
     outdir.mkdir(parents=True, exist_ok=True)
-    res = subprocess.run(
+    path = outdir / "chat.live_chat.json"
+    part = outdir / "chat.live_chat.json.part"
+    log_path = outdir / "chat.download.log"
+    log = open(log_path, "w", encoding="utf-8")
+    proc = subprocess.Popen(
         [sys.executable, "-m", "yt_dlp", "--skip-download", "--write-subs",
          "--sub-langs", "live_chat", "--no-warnings", "--no-playlist",
          "-o", str(outdir / "chat.%(ext)s"), url],
-        capture_output=True, text=True, timeout=1800)
-    path = outdir / "chat.live_chat.json"
-    if res.returncode != 0 or not path.exists():
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "chat replay tidak tersedia")
+        stdout=log, stderr=log)
+    offsets: list[float] = []
+    offset, buf = 0, b""
+
+    def drain() -> None:
+        nonlocal offset, buf
+        current = next((p for p in (part, path) if p.exists()), None)
+        if not current:
+            return
+        chunk, offset = _read_from(current, offset)
+        new, buf = _feed(buf, chunk)
+        if new:
+            offsets.extend(new)
+            if on_progress:
+                on_progress(offsets)
+
+    try:
+        while proc.poll() is None:
+            if stop_event is not None and stop_event.is_set():
+                proc.terminate()
+                break
+            drain()
+            time.sleep(0.5)
+        drain()
+        proc.wait()
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            proc.wait()
+        log.close()
+    if stop_event is not None and stop_event.is_set():
+        raise RuntimeError("cancelled")
+    if proc.returncode != 0 or not path.exists():
+        err = log_path.read_text(encoding="utf-8", errors="ignore").strip()[-500:]
+        raise RuntimeError(err or "chat replay not available")
     return path
 
 
@@ -60,7 +103,7 @@ def read_offsets(path: Path) -> list[float]:
 
 
 def _read_from(path: Path, offset: int) -> tuple[bytes, int]:
-    """Baca byte baru dari path. Reset ke awal kalau file mengecil (truncate/rotate)."""
+    """Read new bytes from path. Reset to the start if the file shrinks (truncate/rotate)."""
     try:
         size = path.stat().st_size
     except OSError:
@@ -92,7 +135,7 @@ class ChatWatcher(threading.Thread):
             return primed, buf
         buf += chunk
         *lines, buf = buf.split(b"\n")
-        # frag pertama = backlog chat sebelum kita mulai; bukan laju live
+        # first fragment = chat backlog before we started; not live rate
         if not primed and lines:
             primed, lines = True, []
         self._emit(parse_messages(lines))
@@ -131,10 +174,10 @@ class ChatWatcher(threading.Thread):
             log.close()
 
     def _emit(self, offsets: list[float]) -> None:
-        """Petakan offset video ke jam dinding: pesan terakhir = waktu terima batch.
+        """Map video offset to wall clock: the newest message = batch receive time.
 
-        Batch datang tiap ~10 detik, jadi waktu terima bukan waktu pesan. Offset
-        pesan memberi urutan dan jarak yang benar.
+        Batches arrive every ~10 seconds, so receive time is not message time.
+        The message offset gives the correct order and spacing.
         """
         if not offsets:
             return

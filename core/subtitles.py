@@ -1,4 +1,4 @@
-"""Transkripsi klip dan pembuatan subtitle ASS (burn-in)."""
+"""Transcribe clips and build ASS subtitles (burn-in)."""
 from __future__ import annotations
 
 import wave
@@ -32,10 +32,10 @@ def _model_cpu(size: str):
 
 
 def _load_wav(path: Path) -> np.ndarray:
-    """Baca WAV 16 kHz mono 16-bit (hasil ffmpeg) jadi array float32.
+    """Read 16 kHz mono 16-bit WAV (ffmpeg output) into a float32 array.
 
-    Dengan ini faster-whisper tidak decode lewat PyAV, jadi versi `av` tidak
-    lagi memengaruhi timing transkripsi (penyebab subtitle/audio meleset).
+    This way faster-whisper does not decode through PyAV, so the `av` version no
+    longer affects transcription timing (the cause of subtitle/audio drift).
     """
     with wave.open(str(path), "rb") as w:
         if w.getsampwidth() != 2:
@@ -49,8 +49,8 @@ def _load_wav(path: Path) -> np.ndarray:
 
 
 def _run(model, samples: np.ndarray, language: str | None) -> list[dict]:
-    # segments adalah generator: transkripsi baru jalan saat di-iterasi,
-    # jadi error CUDA muncul di sini, bukan saat model dibuat.
+    # segments is a generator: transcription only runs when iterated,
+    # so CUDA errors show up here, not when the model is created.
     segments, _ = model.transcribe(
         samples, word_timestamps=True, vad_filter=True, language=language)
     words = []

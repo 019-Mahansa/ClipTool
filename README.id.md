@@ -51,6 +51,8 @@ ke frame).
 - Satu stream aktif dalam satu waktu.
 - Butuh ffmpeg di PATH. NVENC dipakai kalau ada, kalau tidak fallback libx264.
 - Stream publik saja. URL privat/umur terbatas tidak didukung.
+- Video dengan batasan usia tidak didukung. yt-dlp gagal dengan
+  `Sign in to confirm your age` dan butuh cookies (`--cookies-from-browser`).
 - Live: buffer hanya menyimpan `pre + post + 60` detik; klip dibuat saat spike,
   bukan setelah live selesai. Panjang klip dibatasi `max_clip` (50 detik).
 - Replay: chat replay harus tersedia (bisa dimatikan streamer). Video diunduh

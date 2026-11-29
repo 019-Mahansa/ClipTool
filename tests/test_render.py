@@ -30,7 +30,7 @@ def main():
 
     channels_file = root / "channels.json"
     channels = json.loads(channels_file.read_text()) if channels_file.exists() else {}
-    # channel terakhir yang disimpan = channel yang sedang dipakai
+    # the last saved channel = the channel currently in use
     channel_name = next(reversed(channels), "default")
     print(f"Menggunakan setting crop untuk channel: {channel_name}")
     rects = channels.get(channel_name, {})

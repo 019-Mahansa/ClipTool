@@ -6,6 +6,7 @@ let previewImg = null;
 let rectDirty = false;
 let clipsKey = "";
 let currentChannel = "";
+let lastStatus = "";
 let previewRequested = false;
 let subtitleOn = true;
 let subtitleDraft = null;
@@ -130,7 +131,7 @@ function renderClips(clips) {
   box.innerHTML = "";
   $("clipcount").textContent = clips.length ? `(${clips.length})` : "";
   if (!clips.length) {
-    box.innerHTML = '<div class="empty">Belum ada klip.</div>';
+    box.innerHTML = '<div class="empty">No clips yet.</div>';
     return;
   }
   clips.slice().reverse().forEach((clip) => {
@@ -143,9 +144,10 @@ function renderClips(clips) {
 }
 
 function render(state) {
+  if (state.status === "starting") history.length = 0;
   $("status").textContent = state.status;
   $("status").className = `pill ${state.status}`;
-  $("meta").textContent = state.title || "tempel URL live YouTube lalu Start";
+  $("meta").textContent = state.title || "Paste a YouTube live URL then Start";
   $("uptime").textContent = state.uptime ? fmtUptime(state.uptime) : "";
   $("error").textContent = state.error || state.chat_warning || "";
   $("rate").textContent = state.rate.toFixed(1);
@@ -158,13 +160,21 @@ function render(state) {
   $("start").disabled = ["starting", "live", "vod"].includes(state.status);
   $("stop").disabled = ["idle", "error", "done"].includes(state.status);
 
-  history.push(state.rate);
-  if (history.length > MAX_POINTS) history.shift();
+  if (state.vod_curve && state.vod_curve.length) {
+    history.length = 0;
+    history.push(...state.vod_curve);
+  } else {
+    history.push(state.rate);
+    if (history.length > MAX_POINTS) history.shift();
+  }
   drawSpark(state);
 
   renderClips(state.clips);
 
-  if (state.channel !== currentChannel) {
+  const entered = (state.status === "live" || state.status === "vod") &&
+                  state.status !== lastStatus;
+  lastStatus = state.status;
+  if (state.channel !== currentChannel || entered) {
     currentChannel = state.channel;
     rectDirty = false;
     previewRequested = false;
@@ -187,7 +197,7 @@ function render(state) {
   subtitleOn = state.subtitle.enabled;
   $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
 
-  if (state.status === "live" && !previewRequested) {
+  if ((state.status === "live" || state.status === "vod") && !previewRequested) {
     previewRequested = true;
     loadPreview();
   }
@@ -206,7 +216,7 @@ async function loadPreview() {
       drawPreview();
     };
     img.src = url;
-  } catch { /* frame belum siap */ }
+  } catch { /* frame not ready yet */ }
 }
 
 async function post(path, body) {

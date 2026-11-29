@@ -1,9 +1,10 @@
-"""Dashboard lokal untuk YouTube Live Clipper."""
+"""Local dashboard for YouTube Live Clipper."""
 from __future__ import annotations
 
 import asyncio
 import json
 import subprocess
+import urllib.request
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -66,22 +67,33 @@ def save_config(body: dict):
 @app.get("/api/preview")
 def preview():
     segment = manager.recorder.latest_segment()
-    if not segment:
-        raise HTTPException(404, "belum ada frame")
-    res = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(segment),
-         "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe",
-         "-vcodec", "mjpeg", "-"],
-        capture_output=True, timeout=30)
-    if not res.stdout:
-        raise HTTPException(500, "gagal ambil frame")
-    return Response(res.stdout, media_type="image/jpeg",
-                    headers={"Cache-Control": "no-store"})
+    if segment:
+        res = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(segment),
+             "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe",
+             "-vcodec", "mjpeg", "-"],
+            capture_output=True, timeout=30)
+        if res.stdout:
+            return Response(res.stdout, media_type="image/jpeg",
+                            headers={"Cache-Control": "no-store"})
+    if manager.thumbnail:
+        # shortcut: replay preview is the video thumbnail, not a frame at a chosen time
+        try:
+            with urllib.request.urlopen(manager.thumbnail, timeout=15) as resp:
+                data = resp.read()
+            if data:
+                return Response(data, media_type="image/jpeg",
+                                headers={"Cache-Control": "no-store"})
+        except OSError:
+            pass
+    if segment:
+        raise HTTPException(500, "failed to grab frame")
+    raise HTTPException(404, "no frame yet")
 
 
 @app.get("/clips/{name}")
 def clip(name: str):
     path = (manager.clips_dir / name).resolve()
     if path.parent != manager.clips_dir.resolve() or not path.exists():
-        raise HTTPException(404, "klip tidak ada")
+        raise HTTPException(404, "clip not found")
     return FileResponse(path, media_type="video/mp4")

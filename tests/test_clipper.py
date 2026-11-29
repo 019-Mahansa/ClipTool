@@ -61,6 +61,7 @@ def test_render_caps_duration(tmp_path, monkeypatch):
     assert cmd[cmd.index("-t") + 1] == "50"
 
 
+# Encoder fallback tests contributed by @019-Mahansa (commit 1441cdd).
 def test_video_encoders_skips_unusable_hardware(monkeypatch):
     monkeypatch.setattr(clipper, "encoder_works",
                         lambda name: name == "libopenh264")

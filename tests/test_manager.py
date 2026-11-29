@@ -116,7 +116,7 @@ def test_vod_pipeline_renders_each_spike(tmp_path, monkeypatch):
     m.url = "https://example.com/replay"
     chat = tmp_path / "chat.live_chat.json"
     chat.write_bytes(b"")
-    monkeypatch.setattr("core.manager.download_chat", lambda url, outdir: chat)
+    monkeypatch.setattr("core.manager.download_chat", lambda url, outdir, *a: chat)
     monkeypatch.setattr("core.manager.read_offsets", lambda path: [120.0])
     monkeypatch.setattr("core.manager.find_spikes",
                         lambda offsets, **cfg: [(120.0, 10.0, 2.0)])
@@ -128,10 +128,24 @@ def test_vod_pipeline_renders_each_spike(tmp_path, monkeypatch):
     monkeypatch.setattr("core.manager.download_section", fake_section)
     monkeypatch.setattr("core.manager.render", lambda *args, **kwargs: None)
 
-    m._run_vod({"title": "Replay", "channel": "ch"}, m._job)
+    m._run_vod({"title": "Replay", "channel": "ch",
+                "thumbnail": "https://example.com/thumb.jpg"}, m._job)
 
     assert m.status == "done"
+    assert m.thumbnail == "https://example.com/thumb.jpg"
     assert m.clips_scheduled == 1
     assert m.clips[0]["file"] == "ch_120.mp4"
     assert m.clips[0]["at"] == "video 00:02:00"
     assert not list(m.buffer_dir.glob("sec_*.mp4"))
+    assert m.recorder.outdir is None
+
+
+def test_vod_curve_updates_graph_before_finish(tmp_path):
+    m = Manager(tmp_path)
+    m.status = "vod"
+    m._set_vod_curve([1.0, 1.0, 2.0, 10.0])
+    state = m.state()
+    assert state["messages"] == 4
+    assert state["vod_curve"]
+    assert state["rate"] == 0.4
+    assert state["threshold"] >= m.config["min_rate"]

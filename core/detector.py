@@ -1,4 +1,4 @@
-"""Deteksi lonjakan laju live chat. Tanpa I/O supaya gampang dites."""
+"""Detect live chat rate spikes. No I/O so it is easy to test."""
 from __future__ import annotations
 
 import statistics
@@ -63,7 +63,7 @@ class SpikeDetector:
 
 
 def find_spikes(offsets: list[float], **cfg) -> list[tuple[float, float, float]]:
-    """Deteksi spike dari offset video chat replay: [(detik, rate, baseline)]."""
+    """Detect spikes from replay chat video offsets: [(second, rate, baseline)]."""
     detector = SpikeDetector(**cfg)
     counts = Counter(int(offset) for offset in offsets)
     hits = []

@@ -1,8 +1,9 @@
-"""Orkestrasi: rekam, pantau chat, deteksi, potong."""
+"""Orchestration: record, watch chat, detect, cut."""
 from __future__ import annotations
 
 import json
 import re
+import statistics
 import threading
 import time
 from collections import deque
@@ -26,6 +27,17 @@ def _fmt_time(seconds: float) -> str:
     return time.strftime("%H:%M:%S", time.gmtime(max(seconds, 0)))
 
 
+def _rate_curve(offsets: list[float], points: int = 180) -> list[float]:
+    """Messages-per-second curve over a replay, downsampled to `points` buckets."""
+    if not offsets:
+        return []
+    span = max(max(offsets) / points, 1.0)
+    counts = [0] * points
+    for off in offsets:
+        counts[min(int(off / span), points - 1)] += 1
+    return [round(c / span, 2) for c in counts]
+
+
 class Manager:
     def __init__(self, root: Path):
         self.root = Path(root)
@@ -38,8 +50,11 @@ class Manager:
         self.url = ""
         self.title = ""
         self.channel = ""
+        self.thumbnail = ""
         self.started_wall: float | None = None
         self.vod_messages = 0
+        self.vod_curve: list[float] = []
+        self.vod_snapshot: dict | None = None
         self.detector = SpikeDetector(**{k: self.config[k] for k in
                                          ("window", "baseline_window", "k", "min_rate", "cooldown")})
         self.recorder = Recorder()
@@ -58,7 +73,8 @@ class Manager:
 
     def state(self) -> dict:
         now = time.time()
-        snap = self.detector.snapshot(now)
+        in_vod = self.status in ("vod", "done") and self.vod_snapshot
+        snap = self.vod_snapshot if in_vod else self.detector.snapshot(now)
         return {
             "status": self.status,
             "error": self.error,
@@ -76,6 +92,7 @@ class Manager:
             "subtitle": {"enabled": bool(self.config.get("subtitles", True)),
                          "y": self.config.get("subtitle_y", 0.51),
                          "size": self.config.get("subtitle_size", 76)},
+            "vod_curve": self.vod_curve if self.status in ("vod", "done") else [],
             **snap,
         }
 
@@ -97,7 +114,7 @@ class Manager:
         if "webcam" in entry or "gameplay" in entry:
             return {"webcam": self._clean(entry.get("webcam", {}), DEFAULT_WEBCAM),
                     "gameplay": self._clean(entry.get("gameplay", {}), DEFAULT_GAMEPLAY)}
-        # format lama: rect datar = webcam
+        # legacy format: flat rect = webcam
         return {"webcam": self._clean(entry, DEFAULT_WEBCAM),
                 "gameplay": dict(DEFAULT_GAMEPLAY)}
 
@@ -134,13 +151,16 @@ class Manager:
 
     def start(self, url: str) -> dict:
         if self.status in ("starting", "live", "vod"):
-            return {"ok": False, "error": "stream lain sedang aktif"}
+            return {"ok": False, "error": "another stream is active"}
         if not url.strip():
-            return {"ok": False, "error": "URL kosong"}
+            return {"ok": False, "error": "empty URL"}
         self.url = url.strip()
         self.status = "starting"
         self.error = None
+        self.thumbnail = ""
         self.vod_messages = 0
+        self.vod_curve = []
+        self.vod_snapshot = None
         self.clips_scheduled = 0
         self.chat_warning = None
         self._chat_restarts = 0
@@ -157,11 +177,12 @@ class Manager:
             info = resolve(self.url)
             if self._job != job:
                 return
+            self.thumbnail = info.get("thumbnail", "")
             if info.get("live_status") == "was_live":
                 self._run_vod(info, job)
                 return
             if not info["is_live"]:
-                raise RuntimeError("URL bukan live atau replay live")
+                raise RuntimeError("URL is not a live stream or live replay")
             self.title = info["title"]
             self.channel = info["channel"]
             self.log(f"live: {self.title} ({self.channel})")
@@ -184,20 +205,34 @@ class Manager:
             self._chat_since = time.time()
             self.chat.start()
             self.status = "live"
-            self.log("rekaman jalan")
+            self.log("recording started")
             threading.Thread(target=self._monitor_loop, daemon=True).start()
         except Exception as exc:
-            if self._job == job:
+            if self._job == job and not self._stop.is_set():
                 self.status = "error"
                 self.error = str(exc)
                 self.log(f"error: {exc}")
 
+    def _set_vod_curve(self, offsets: list[float]) -> None:
+        self.vod_messages = len(offsets)
+        self.vod_curve = _rate_curve(offsets)
+        baseline = statistics.median(self.vod_curve) if self.vod_curve else 0.0
+        self.vod_snapshot = {
+            "rate": round(len(offsets) / max(max(offsets), 1.0), 2),
+            "baseline": round(baseline, 2),
+            "threshold": round(max(self.config["k"] * baseline,
+                                   self.config["min_rate"]), 2),
+            "last_spike": None,
+        }
+
     def _run_vod(self, info: dict, job: int) -> None:
-        """Replay live yang sudah selesai: chat dulu, deteksi, unduh hanya bagian spike."""
+        """Finished live replay: chat first, detect, download only the spike ranges."""
+        self.thumbnail = info.get("thumbnail", "")
         self.status = "vod"
         self.title = info["title"]
         self.channel = info["channel"]
         self.chat = None
+        self.recorder = Recorder()
         self.started_wall = time.time()
         self.log(f"replay: {self.title} ({self.channel})")
         self.buffer_dir.mkdir(parents=True, exist_ok=True)
@@ -210,34 +245,34 @@ class Manager:
         video_id = re.sub(r"[^A-Za-z0-9_-]+", "_", info.get("id", ""))[:40]
 
         self.log("download chat replay...")
-        chat_path = download_chat(url, self.buffer_dir)
+        chat_path = download_chat(url, self.buffer_dir, self._set_vod_curve, self._stop)
         offsets = read_offsets(chat_path)
         chat_path.unlink(missing_ok=True)
-        self.vod_messages = len(offsets)
         if self._job != job or self._stop.is_set():
             return
         if not offsets:
-            raise RuntimeError("chat replay tidak tersedia")
-        self.log(f"chat: {len(offsets)} pesan")
+            raise RuntimeError("chat replay not available")
+        self._set_vod_curve(offsets)
+        self.log(f"chat: {len(offsets)} messages")
 
         spikes = find_spikes(
             offsets, window=self.config["window"],
             baseline_window=self.config["baseline_window"], k=self.config["k"],
             min_rate=self.config["min_rate"], cooldown=self.config["cooldown"])
         self.clips_scheduled = len(spikes)
-        self.log(f"deteksi: {len(spikes)} spike")
+        self.log(f"detected: {len(spikes)} spikes")
 
         pre = self.config["pre"]
         post = min(self.config["post"], max(self.config["max_clip"] - pre, 1))
         for i, (t, rate, base) in enumerate(spikes, 1):
             if self._job != job or self._stop.is_set():
                 return
-            self.log(f"klip {i}/{len(spikes)}: video {_fmt_time(t)}")
+            self.log(f"clip {i}/{len(spikes)}: video {_fmt_time(t)}")
             self._render_vod_clip(job, url, video_id, t, max(t - pre, 0.0), t + post,
                                   rate, base)
         if self._job == job and not self._stop.is_set():
             self.status = "done"
-            self.log("replay selesai")
+            self.log("replay done")
 
     def _render_vod_clip(self, job: int, url: str, video_id: str, t: float,
                          t0: float, t1: float, rate: float, base: float) -> None:
@@ -260,9 +295,9 @@ class Manager:
                 "at": f"video {_fmt_time(t)}",
                 "title": self.title,
             })
-            self.log(f"klip jadi: {out.name}")
+            self.log(f"clip saved: {out.name}")
         except Exception as exc:
-            self.log(f"klip gagal: {exc}")
+            self.log(f"clip failed: {exc}")
         finally:
             if section:
                 section.unlink(missing_ok=True)
@@ -283,7 +318,7 @@ class Manager:
         self.recorder.stop()
         self.status = "idle"
         self.started_wall = None
-        self.log("berhenti")
+        self.log("stopped")
         return {"ok": True}
 
     def _chat_problem(self, now: float) -> str | None:
@@ -291,11 +326,11 @@ class Manager:
         if not chat or self.status != "live":
             return None
         if not chat.is_alive():
-            return "chat mati"
+            return "chat died"
         if chat.started and chat.last_message_at and now - chat.last_message_at > 30:
-            return "chat macet >30 detik"
+            return "chat stalled >30 seconds"
         if not chat.started and self._chat_since and now - self._chat_since > 30:
-            return "chat belum terbaca setelah 30 detik"
+            return "chat not read after 30 seconds"
         return None
 
     def _restart_chat(self) -> None:
@@ -314,7 +349,7 @@ class Manager:
         while not self._stop.wait(1.0):
             if not self.recorder.alive():
                 self.status = "error"
-                self.error = "rekaman berhenti (stream selesai atau jaringan putus)"
+                self.error = "recording stopped (stream ended or network lost)"
                 self.log(self.error)
                 self._stop.set()
                 return
@@ -323,8 +358,8 @@ class Manager:
             self.chat_warning = problem
             if problem and problem != self._chat_last_problem:
                 self._chat_last_problem = problem
-                self.log(f"peringatan: {problem}")
-                if problem == "chat mati":
+                self.log(f"warning: {problem}")
+                if problem == "chat died":
                     self._restart_chat()
             elif not problem:
                 self._chat_last_problem = None
@@ -353,7 +388,7 @@ class Manager:
                 time.sleep(0.5)
             names = pick_segments(self.recorder.segments(), t0, t1)
             if not names:
-                self.log("klip batal: buffer kosong")
+                self.log("clip cancelled: empty buffer")
                 return
             safe = re.sub(r"[^A-Za-z0-9_-]+", "_", self.channel)[:40] or "channel"
             out = self.clips_dir / f"{safe}_{int(spike_wall)}.mp4"
@@ -367,6 +402,6 @@ class Manager:
                 "at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(spike_wall)),
                 "title": self.title,
             })
-            self.log(f"klip jadi: {out.name} ({len(names)} segmen)")
+            self.log(f"clip saved: {out.name} ({len(names)} segments)")
         except Exception as exc:
-            self.log(f"klip gagal: {exc}")
+            self.log(f"clip failed: {exc}")
