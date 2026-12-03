@@ -103,6 +103,26 @@ python -m venv .venv
 settings from `config.json` (ON/OFF, `subtitle_y`, `subtitle_size`). Run it while
 the dashboard is LIVE so the buffer is filled.
 
+<<<<<<< HEAD
 `preview/index.html` is the static dashboard preview. `.github/workflows/pages.yml`
 deploys it to GitHub Pages on push to `main` (enable **Settings → Pages → Source:
 GitHub Actions**).
+=======
+## Release
+
+Portable builds ship Python and ffmpeg, so users do not need to install either.
+
+```
+python packaging/build.py
+```
+
+Output per OS:
+
+- Windows: `dist/ClipTool-windows-x64.zip`
+- Linux: `dist/ClipTool-linux-x64.tar.gz`
+
+The Linux installer is `packaging/install.sh`. Push a `v*` tag to build both
+bundles and upload them to GitHub Releases. The website download buttons point
+to `releases/latest/download/ClipTool-{windows-x64.zip,linux-x64.tar.gz}`.
+
+>>>>>>> 6bd02aa (add build for linux and windows)

@@ -1,0 +1,16 @@
+ClipTool portable bundle includes third-party software:
+
+- Python 3.12, PSF License
+  https://www.python.org/
+- ffmpeg and ffprobe, GPL build by BtbN
+  https://github.com/BtbN/FFmpeg-Builds
+- yt-dlp, Unlicense
+  https://github.com/yt-dlp/yt-dlp
+- FastAPI, MIT License
+- Uvicorn, BSD-3-Clause License
+- faster-whisper, MIT License
+- ctranslate2, MIT License
+- numpy, BSD-3-Clause License
+- PyAV, BSD-3-Clause License
+
+ClipTool itself is licensed under GPL-2.0. See LICENSE in this folder.

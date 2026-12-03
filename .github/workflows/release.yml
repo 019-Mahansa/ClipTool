@@ -1,0 +1,71 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: ClipTool-windows-x64.zip
+          - os: ubuntu-22.04
+            artifact: ClipTool-linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build portable bundle
+        run: python packaging/build.py
+      - name: Smoke test Linux bundle
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/cliptool-smoke"
+          tar -xzf "dist/${{ matrix.artifact }}" -C "$RUNNER_TEMP/cliptool-smoke"
+          "$RUNNER_TEMP/cliptool-smoke/ClipTool/run.sh" --no-browser &
+          pid=$!
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8765/ | grep -q "Live Clipper"; then
+              ok=1
+              break
+            fi
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          test "$ok" = "1"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: ClipTool-*
+          path: release
+          merge-multiple: true
+      - name: Add installer and checksums
+        run: |
+          cp packaging/install.sh release/
+          cd release
+          sha256sum ClipTool-windows-x64.zip ClipTool-linux-x64.tar.gz install.sh > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release/*
+          generate_release_notes: true
