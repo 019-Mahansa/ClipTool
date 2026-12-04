@@ -3,15 +3,14 @@ buffer/
 /channels.json
 /config.json
 clips/
+
+/skills
 __pycache__/
 .pytest_cache/
 *.log
-<<<<<<< HEAD
-docs/
-uvicorn.err
-uvicorn.out
-=======
 build/
 dist/
 packaging/.cache/
->>>>>>> 6bd02aa (add build for linux and windows)
+docs/
+uvicorn.err
+uvicorn.out

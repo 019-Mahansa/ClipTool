@@ -68,8 +68,11 @@ def _clamp_rect(src_w: int, src_h: int, rect: dict,
     h = min(max(float(rect.get("h", dh)), 0.0), 1.0 - y)
     px, py = round(x * src_w), round(y * src_h)
     pw, ph = round(w * src_w), round(h * src_h)
-    pw = max(min(pw, src_w - px), 16)
-    ph = max(min(ph, src_h - py), 16)
+    # keep the crop area inside the frame, including at x/y = 100%
+    px, py = min(px, max(src_w - 16, 0)), min(py, max(src_h - 16, 0))
+    min_w, min_h = min(16, src_w), min(16, src_h)
+    pw = max(min(pw, src_w - px), min_w)
+    ph = max(min(ph, src_h - py), min_h)
     return px, py, pw, ph
 
 

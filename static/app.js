@@ -10,6 +10,13 @@ let lastStatus = "";
 let previewRequested = false;
 let subtitleOn = true;
 let subtitleDraft = null;
+let clientError = "";
+
+function flashError(msg) {
+  clientError = msg;
+  $("error").textContent = msg;
+  setTimeout(() => { if (clientError === msg) clientError = ""; }, 5000);
+}
 
 function fmtUptime(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
@@ -23,7 +30,7 @@ function drawSpark(state) {
   ctx.clearRect(0, 0, w, h);
 
   const max = Math.max(10, state.threshold * 1.4, ...history, 1);
-  const x = (i) => (history.length <= 1 ? 0 : (i / (MAX_POINTS - 1)) * w);
+  const x = (i) => (history.length <= 1 ? 0 : (i / (history.length - 1)) * w);
   const y = (v) => h - (v / max) * (h - 8) - 4;
 
   ctx.strokeStyle = "#242a32";
@@ -149,14 +156,16 @@ function render(state) {
   $("status").className = `pill ${state.status}`;
   $("meta").textContent = state.title || "Paste a YouTube live URL then Start";
   $("uptime").textContent = state.uptime ? fmtUptime(state.uptime) : "";
-  $("error").textContent = state.error || state.chat_warning || "";
+  $("error").textContent = clientError || state.error || state.chat_warning || "";
   $("rate").textContent = state.rate.toFixed(1);
   $("baseline").textContent = state.baseline.toFixed(1);
   $("threshold").textContent = state.threshold.toFixed(1);
   $("messages").textContent = state.messages;
   $("scheduled").textContent = state.clips_scheduled;
-  $("log").textContent = state.logs.join("\n");
-  $("log").scrollTop = $("log").scrollHeight;
+  const log = $("log");
+  const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 20;
+  log.textContent = state.logs.join("\n");
+  if (atBottom) log.scrollTop = log.scrollHeight;
   $("start").disabled = ["starting", "live", "vod"].includes(state.status);
   $("stop").disabled = ["idle", "error", "done"].includes(state.status);
 
@@ -206,7 +215,10 @@ function render(state) {
 async function loadPreview() {
   try {
     const res = await fetch("/api/preview", { cache: "no-store" });
-    if (!res.ok) return;
+    if (!res.ok) {
+      previewRequested = false;
+      return;
+    }
     const blob = await res.blob();
     const url = URL.createObjectURL(blob);
     const img = new Image();
@@ -215,8 +227,14 @@ async function loadPreview() {
       URL.revokeObjectURL(url);
       drawPreview();
     };
+    img.onerror = () => {
+      previewRequested = false;
+      URL.revokeObjectURL(url);
+    };
     img.src = url;
-  } catch { /* frame not ready yet */ }
+  } catch {
+    previewRequested = false;
+  }
 }
 
 async function post(path, body) {
@@ -225,32 +243,54 @@ async function post(path, body) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body || {}),
   });
-  return res.json();
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+  return data;
 }
 
-$("start").onclick = () => post("/api/start", { url: $("url").value });
-$("stop").onclick = () => post("/api/stop");
+$("start").onclick = async () => {
+  try {
+    await post("/api/start", { url: $("url").value });
+    clientError = "";
+  } catch (e) {
+    flashError(e.message);
+  }
+};
+$("stop").onclick = () => post("/api/stop").catch((e) => flashError(e.message));
 $("refresh").onclick = loadPreview;
 async function saveSubtitle() {
   subtitleDraft = readSubtitle();
   try {
     await post("/api/config", subtitleDraft);
-  } catch {
-    subtitleDraft = null;
+    clientError = "";
+  } catch (e) {
+    flashError(e.message);
   }
 }
 
 $("save").onclick = async () => {
   const rects = readRects();
-  await post("/api/rect", { channel: currentChannel || "default", ...rects });
+  try {
+    await post("/api/rect", { channel: currentChannel || "default", ...rects });
+  } catch (e) {
+    flashError(e.message);
+    return;
+  }
   rectDirty = false;
   if (subtitleDraft) await saveSubtitle();
 };
 $("savesub").onclick = saveSubtitle;
-$("subtogg").onclick = () => {
-  subtitleOn = !subtitleOn;
+$("subtogg").onclick = async () => {
+  const next = !subtitleOn;
+  subtitleOn = next;
   $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
-  post("/api/config", { subtitles: subtitleOn });
+  try {
+    await post("/api/config", { subtitles: subtitleOn });
+  } catch (e) {
+    subtitleOn = !next;
+    $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
+    flashError(e.message);
+  }
 };
 ["suby", "subsize"].forEach((id) => $(id).addEventListener("input", () => {
   subtitleDraft = readSubtitle();

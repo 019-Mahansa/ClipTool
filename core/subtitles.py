@@ -1,34 +1,40 @@
 """Transcribe clips and build ASS subtitles (burn-in)."""
 from __future__ import annotations
 
+import threading
 import wave
 from pathlib import Path
 
 import numpy as np
 
 _models: dict[tuple[str, str], object] = {}
+_model_lock = threading.Lock()
 _cpu_only = False
 
 
 def _model(size: str):
+    global _cpu_only
     if _cpu_only:
         return _model_cpu(size)
     key = (size, "cuda")
-    if key not in _models:
-        from faster_whisper import WhisperModel
-        try:
-            _models[key] = WhisperModel(size, device="cuda", compute_type="float16")
-        except Exception:
-            return _model_cpu(size)
-    return _models[key]
+    try:
+        with _model_lock:
+            if key not in _models:
+                from faster_whisper import WhisperModel
+                _models[key] = WhisperModel(size, device="cuda", compute_type="float16")
+            return _models[key]
+    except Exception:
+        _cpu_only = True
+        return _model_cpu(size)
 
 
 def _model_cpu(size: str):
     key = (size, "cpu")
-    if key not in _models:
-        from faster_whisper import WhisperModel
-        _models[key] = WhisperModel(size, device="cpu", compute_type="int8")
-    return _models[key]
+    with _model_lock:
+        if key not in _models:
+            from faster_whisper import WhisperModel
+            _models[key] = WhisperModel(size, device="cpu", compute_type="int8")
+        return _models[key]
 
 
 def _load_wav(path: Path) -> np.ndarray:
@@ -123,11 +129,12 @@ Style: Default,Arial,{font_size},&H00FFFFFF,&H000000FF,&H00000000,&H80000000,-1,
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
+    y = min(max(round(pos_y * height), font_size), max(height - font_size, 0))
     lines = [header]
     for chunk in chunks:
         text = _escape(chunk["text"])
         lines.append(
             f"Dialogue: 0,{_ass_time(chunk['start'])},{_ass_time(chunk['end'])},Default,,0,0,0,,"
-            f"{{\\pos({width // 2},{round(pos_y * height)})}}{text}\n")
+            f"{{\\pos({width // 2},{y})}}{text}\n")
     path.write_text("".join(lines), encoding="utf-8")
     return path

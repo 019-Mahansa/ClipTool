@@ -43,7 +43,10 @@ async def events():
 
 @app.post("/api/start")
 def start(body: dict):
-    return manager.start(str(body.get("url", "")))
+    result = manager.start(str(body.get("url", "")))
+    if not result.get("ok"):
+        raise HTTPException(400, result.get("error", "cannot start"))
+    return result
 
 
 @app.post("/api/stop")
@@ -53,14 +56,20 @@ def stop():
 
 @app.post("/api/rect")
 def save_rect(body: dict):
-    manager.save_rects(str(body.get("channel", "")), body.get("webcam", {}),
-                       body.get("gameplay", {}))
+    try:
+        manager.save_rects(str(body.get("channel", "")), body.get("webcam", {}),
+                           body.get("gameplay", {}))
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"invalid crop: {exc}")
     return {"ok": True}
 
 
 @app.post("/api/config")
 def save_config(body: dict):
-    manager.save_config(body)
+    try:
+        manager.save_config(body)
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(400, f"invalid config: {exc}")
     return {"ok": True}
 
 
@@ -68,12 +77,15 @@ def save_config(body: dict):
 def preview():
     segment = manager.recorder.latest_segment()
     if segment:
-        res = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(segment),
-             "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe",
-             "-vcodec", "mjpeg", "-"],
-            capture_output=True, timeout=30)
-        if res.stdout:
+        try:
+            res = subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-i", str(segment),
+                 "-frames:v", "1", "-vf", "scale=640:-2", "-f", "image2pipe",
+                 "-vcodec", "mjpeg", "-"],
+                capture_output=True, timeout=30)
+        except (OSError, subprocess.TimeoutExpired):
+            res = None
+        if res and res.stdout:
             return Response(res.stdout, media_type="image/jpeg",
                             headers={"Cache-Control": "no-store"})
     if manager.thumbnail:

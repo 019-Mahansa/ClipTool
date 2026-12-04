@@ -33,3 +33,9 @@ def test_write_ass_custom_y_and_size(tmp_path):
     text = path.read_text(encoding="utf-8")
     assert "{\\pos(540,480)}halo" in text
     assert ",Arial,90," in text
+
+
+def test_write_ass_keeps_text_inside_frame(tmp_path):
+    path = write_ass([{"start": 0.0, "end": 1.0, "text": "halo"}], tmp_path / "s.ass",
+                     pos_y=1.0, font_size=90)
+    assert "{\\pos(540,1830)}halo" in path.read_text(encoding="utf-8")

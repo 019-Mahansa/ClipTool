@@ -10,6 +10,14 @@ def test_state_idle_before_start(tmp_path):
     assert m.state()["rects"]["gameplay"] == DEFAULT_GAMEPLAY
 
 
+def test_partial_config_is_merged_with_defaults(tmp_path):
+    (tmp_path / "config.json").write_text('{"pre": 5}')
+    m = Manager(tmp_path)
+    assert m.config["pre"] == 5
+    assert m.config["window"] == 10
+    assert m.state()["status"] == "idle"
+
+
 def test_rects_default_and_persist(tmp_path):
     m = Manager(tmp_path)
     assert m.rects_for("ishowspeed")["webcam"]["w"] == DEFAULT_WEBCAM["w"]
@@ -34,6 +42,19 @@ def test_old_flat_rect_is_read_as_webcam(tmp_path):
     rects = Manager(tmp_path).rects_for("x")
     assert rects["webcam"]["x"] == 0.1
     assert rects["gameplay"] == DEFAULT_GAMEPLAY
+
+
+def test_default_rect_is_used_for_unknown_channel(tmp_path):
+    m = Manager(tmp_path)
+    m.save_rects("", {"x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2}, {})
+    assert m.rects_for("new-channel")["webcam"]["x"] == 0.1
+
+
+def test_corrupt_channels_file_is_backed_up(tmp_path):
+    (tmp_path / "channels.json").write_text("not json")
+    m = Manager(tmp_path)
+    assert m.rects_for("x")["webcam"] == DEFAULT_WEBCAM
+    assert (tmp_path / "channels.json.corrupt").exists()
 
 
 def test_rects_are_clamped(tmp_path):
@@ -89,7 +110,10 @@ def test_chat_problem_flags_dead_stalled_and_unstarted(tmp_path):
     m.chat = FakeChat(started=True, last=now)
     assert m._chat_problem(now) is None
     m.chat = FakeChat(started=False)
+    m._chat_since = now - 100
     assert m._chat_problem(now) == "chat not read after 30 seconds"
+    m.chat = FakeChat(started=True, last=None)
+    assert m._chat_problem(now) == "chat stalled >30 seconds"
 
 
 def test_save_config_clamps_and_persists(tmp_path):

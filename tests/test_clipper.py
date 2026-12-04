@@ -35,6 +35,11 @@ def test_rect_never_smaller_than_16px():
     assert "crop=16:16:960:540" in f
 
 
+def test_rect_at_frame_edge_stays_inside():
+    f = build_filter(1920, 1080, {"x": 1.0, "y": 1.0, "w": 0.0, "h": 0.0}, GAMEPLAY)
+    assert "crop=16:16:1904:1064" in f
+
+
 def test_build_filter_burns_subtitles_before_output():
     f = build_filter(1920, 1080, WEBCAM, GAMEPLAY, ",ass=sub.ass")
     assert "pad=1080:1920:0:0:black,ass=sub.ass[v]" in f

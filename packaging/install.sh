@@ -16,15 +16,30 @@ fail() {
   exit 1
 }
 
+validate_install_dir() {
+  [[ "$INSTALL_DIR" == "/" ]] && INSTALL_DIR=""
+  INSTALL_DIR="${INSTALL_DIR%/}"
+  local home="${HOME%/}"
+  [[ -n "$INSTALL_DIR" && "$INSTALL_DIR" == /* ]] \
+    || fail "CLIPTOOL_HOME harus path absolut."
+  # never delete or replace the user's home (or an ancestor of it)
+  case "$home" in
+    "$INSTALL_DIR" | "$INSTALL_DIR"/*) fail "CLIPTOOL_HOME tidak boleh $INSTALL_DIR." ;;
+  esac
+  # only manage a directory that is (or will become) a ClipTool install
+  if [[ -e "$INSTALL_DIR" && ! -f "$INSTALL_DIR/run.sh" ]]; then
+    fail "$INSTALL_DIR bukan instalasi ClipTool."
+  fi
+}
+
+validate_install_dir
+
 if [[ "${1:-}" == "--uninstall" ]]; then
-  [[ -n "$INSTALL_DIR" && "$INSTALL_DIR" != "/" ]] || fail "CLIPTOOL_HOME tidak valid."
   rm -rf "$INSTALL_DIR"
   rm -f "$BIN_DIR/cliptool"
   say "ClipTool dihapus dari $INSTALL_DIR"
   exit 0
 fi
-
-[[ -n "$INSTALL_DIR" && "$INSTALL_DIR" != "/" ]] || fail "CLIPTOOL_HOME tidak valid."
 
 [[ "$(uname -s)" == "Linux" ]] || fail "Installer ini hanya untuk Linux."
 [[ "$(uname -m)" == "x86_64" ]] || fail "Build saat ini hanya untuk Linux x64."

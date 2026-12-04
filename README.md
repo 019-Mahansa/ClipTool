@@ -1,44 +1,84 @@
-# Live Clipper
+# ClipTool
 
 **English** | [Bahasa Indonesia](README.id.md)
 
-![Live Clipper banner](assets/banner.webp)
+![ClipTool banner](assets/banner.webp)
 
-[Live dashboard preview](https://erezeth.github.io/GTA6ClipTool/) (static demo,
-sample data).
+**Live moments, clipped automatically.**
 
-Monitor YouTube live streams, detect live chat spikes, and automatically cut
-vertical 9:16 clips (facecam on top, gameplay below).
+ClipTool watches YouTube live chat, detects spikes, and renders vertical 9:16
+clips with facecam on top, gameplay below, and subtitles burned in. Everything
+runs locally. No editor, no cloud upload.
+
+## Download
+
+### Windows
+
+[Download ClipTool for Windows](https://github.com/019-Mahansa/ClipTool/releases/latest/download/ClipTool-windows-x64.zip)
+(Windows 10/11, x64, portable `.zip`)
+
+1. Extract the zip to a writable folder, for example Downloads.
+2. Open the `ClipTool` folder and run `run.bat`.
+3. The dashboard opens at `http://127.0.0.1:8765`.
+
+Windows SmartScreen may warn you because the build is not signed yet. Choose
+**More info**, then **Run anyway**.
+
+### Linux
+
+```bash
+curl -fsSL https://github.com/019-Mahansa/ClipTool/releases/latest/download/install.sh | bash
+cliptool
+```
+
+- No sudo required.
+- Installs to `~/.local/share/cliptool` and creates the `cliptool` command.
+- Requires glibc 2.28+ (Ubuntu 20.04, Debian 11, or newer).
+- Updates keep `config.json`, `channels.json`, and your `clips/`.
+
+Or download the archive manually:
+[ClipTool-linux-x64.tar.gz](https://github.com/019-Mahansa/ClipTool/releases/latest/download/ClipTool-linux-x64.tar.gz).
+
+### Portable bundle
+
+Every release bundles Python and ffmpeg. You do not need to install Python,
+ffmpeg, or any other runtime. See
+[all releases](https://github.com/019-Mahansa/ClipTool/releases/latest) for
+assets and `SHA256SUMS`.
 
 ## Features
 
-- Works with an ongoing live stream or a finished live replay.
-- Watches live chat through yt-dlp and detects rate spikes with a configurable
-  window, baseline, multiplier, and cooldown.
-- Cuts 9:16 clips automatically: facecam on top, gameplay below.
-- Saves crop presets per channel so each streamer keeps their own layout.
-- Replay mode downloads the chat replay first, then only the video sections
-  around detected spikes.
-- Auto subtitles with faster-whisper, with adjustable Y position, size, and
-  ON/OFF toggle.
-- Local dashboard with a live chat graph, clip grid, crop calibration preview,
-  and log pane.
-- Automatic video encoder detection (NVENC, libx264, openh264, mpeg4).
+- **Chat spike detection.** Live chat becomes the moment sensor. ClipTool
+  compares chat velocity against a baseline and cuts when the conversation
+  explodes.
+- **Vertical 9:16.** Facecam on top, gameplay below. Crop position and size are
+  calibrated per channel from the dashboard.
+- **Automatic subtitles.** Local transcription with faster-whisper, with
+  adjustable position and size.
+- **Live and replay.** Watch an ongoing stream or process a finished replay
+  without downloading the full video.
+- **Adaptive encoder.** Tries NVENC first, then falls back to libx264, openh264,
+  or mpeg4. A GPU is not required.
+- **Local dashboard.** Live chat graph, clip grid, crop calibration preview, and
+  log pane.
+- **Local and private.** Recordings, chat, and clips are never uploaded to a
+  server.
 
-## Usage
+## How to use
 
-1. Double-click `run.bat`. The browser opens at `http://127.0.0.1:8765`.
+1. Start ClipTool with `run.bat` (Windows) or `cliptool` (Linux). The dashboard
+   opens at `http://127.0.0.1:8765`.
 2. Paste a YouTube live URL: either an ongoing live stream or a finished live
    replay.
-3. Start. For live streams, the tool records to `buffer/`, monitors chat, and
-   saves clips in `clips/`. For replays, the tool downloads the chat replay
-   first (the graph fills while it downloads), detects spikes, then downloads
-   only the video segments around those spikes.
-4. On the first clip, check the result. If the facecam or gameplay is cropped
-   incorrectly, adjust the rect in the dashboard: click **Grab frame** (a replay
-   shows the video thumbnail), then set x/y/w/h (percent) until the green box
-   fits the webcam and the blue box fits the gameplay, then **Save crop**. Rects
-   are stored per channel.
+3. Start. For live streams, ClipTool records to `buffer/`, monitors chat, and
+   saves clips in `clips/`. For replays, it downloads the chat replay first (the
+   graph fills while it downloads), detects spikes, then downloads only the
+   video segments around those spikes.
+4. Check the first clip. If the facecam or gameplay is cropped incorrectly,
+   adjust the rect in the dashboard: click **Grab frame** (a replay shows the
+   video thumbnail), then set x/y/w/h (percent) until the green box fits the
+   webcam and the blue box fits the gameplay, then **Save crop**. Rects are
+   stored per channel.
 5. Set the subtitle Y position and size in the **Subtitle** fieldset (y % of the
    output height, font size in px), then **Save subtitle**. The yellow dashed
    line in the preview marks the subtitle position. The **Subtitle: ON/OFF**
@@ -71,8 +111,6 @@ to the frame).
 ## Limitations
 
 - One active stream at a time.
-- Requires ffmpeg in PATH. NVENC is used when available, otherwise it falls back
-  to libx264.
 - Public streams only. Private or expiring URLs are not supported.
 - Age-restricted videos are not supported. yt-dlp fails with
   `Sign in to confirm your age` and needs cookies (`--cookies-from-browser`) to
@@ -87,32 +125,15 @@ to the frame).
   can take a while. Later clips use the cached model.
 - The chat endpoint uses yt-dlp's `live_chat` feature. If YouTube changes the
   protocol, the chat rate will be 0 and the dashboard will show a warning.
+- Portable bundles are large because they include Python, ffmpeg, and the
+  faster-whisper runtime.
+- Windows builds are not code-signed yet, so SmartScreen may warn.
 
-## Dev
-
-```
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-.venv\Scripts\python -m pytest -q
-.venv\Scripts\python -m uvicorn app:app --port 8765
-.venv\Scripts\python tests\test_render.py
-```
-
-`tests/test_render.py` renders the last ~20 seconds of segments from `buffer/` to
-`clips/test_manual.mp4`, using the last saved channel rects and the subtitle
-settings from `config.json` (ON/OFF, `subtitle_y`, `subtitle_size`). Run it while
-the dashboard is LIVE so the buffer is filled.
-
-<<<<<<< HEAD
-`preview/index.html` is the static dashboard preview. `.github/workflows/pages.yml`
-deploys it to GitHub Pages on push to `main` (enable **Settings → Pages → Source:
-GitHub Actions**).
-=======
-## Release
+## Build a release
 
 Portable builds ship Python and ffmpeg, so users do not need to install either.
 
-```
+```bash
 python packaging/build.py
 ```
 
@@ -122,7 +143,46 @@ Output per OS:
 - Linux: `dist/ClipTool-linux-x64.tar.gz`
 
 The Linux installer is `packaging/install.sh`. Push a `v*` tag to build both
-bundles and upload them to GitHub Releases. The website download buttons point
-to `releases/latest/download/ClipTool-{windows-x64.zip,linux-x64.tar.gz}`.
+bundles and upload them to GitHub Releases alongside `install.sh` and
+`SHA256SUMS`. The website download buttons point to
+`releases/latest/download/ClipTool-{windows-x64.zip,linux-x64.tar.gz}`.
 
->>>>>>> 6bd02aa (add build for linux and windows)
+## Dev
+
+Requires Python 3.12+ and ffmpeg in `PATH`.
+
+Windows:
+
+```bat
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m pytest -q
+.venv\Scripts\python -m uvicorn app:app --port 8765
+.venv\Scripts\python tests\test_render.py
+```
+
+Linux:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pytest -q
+.venv/bin/python -m uvicorn app:app --port 8765
+.venv/bin/python tests/test_render.py
+```
+
+`tests/test_render.py` renders the last ~20 seconds of segments from `buffer/` to
+`clips/test_manual.mp4`, using the last saved channel rects and the subtitle
+settings from `config.json` (ON/OFF, `subtitle_y`, `subtitle_size`). Run it while
+the dashboard is LIVE so the buffer is filled.
+
+`preview/index.html` is the static dashboard preview.
+`.github/workflows/pages.yml` deploys it to GitHub Pages on push to `main`
+(enable **Settings → Pages → Source: GitHub Actions**).
+
+## License
+
+ClipTool is licensed under GPL-2.0. See [LICENSE](LICENSE).
+
+Third-party components included in the portable bundle are listed in
+[`packaging/THIRD_PARTY_NOTICES.txt`](packaging/THIRD_PARTY_NOTICES.txt).

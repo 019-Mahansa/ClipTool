@@ -52,11 +52,15 @@ def download_chat(url: str, outdir: Path, on_progress=None,
     part = outdir / "chat.live_chat.json.part"
     log_path = outdir / "chat.download.log"
     log = open(log_path, "w", encoding="utf-8")
-    proc = subprocess.Popen(
-        [sys.executable, "-m", "yt_dlp", "--skip-download", "--write-subs",
-         "--sub-langs", "live_chat", "--no-warnings", "--no-playlist",
-         "-o", str(outdir / "chat.%(ext)s"), url],
-        stdout=log, stderr=log)
+    try:
+        proc = subprocess.Popen(
+            [sys.executable, "-m", "yt_dlp", "--skip-download", "--write-subs",
+             "--sub-langs", "live_chat", "--no-warnings", "--no-playlist",
+             "-o", str(outdir / "chat.%(ext)s"), url],
+            stdout=log, stderr=log)
+    except Exception:
+        log.close()
+        raise
     offsets: list[float] = []
     offset, buf = 0, b""
 
@@ -80,11 +84,19 @@ def download_chat(url: str, outdir: Path, on_progress=None,
             drain()
             time.sleep(0.5)
         drain()
-        proc.wait()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
     finally:
         if proc.poll() is None:
             proc.terminate()
-            proc.wait()
+            try:
+                proc.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
         log.close()
     if stop_event is not None and stop_event.is_set():
         raise RuntimeError("cancelled")
@@ -130,6 +142,11 @@ class ChatWatcher(threading.Thread):
     def alive(self) -> bool:
         return self.is_alive() and self.proc is not None and self.proc.poll() is None
 
+    def stop(self) -> None:
+        """Terminate this watcher's yt-dlp process without stopping the whole stream."""
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+
     def _consume(self, chunk: bytes, buf: bytes, primed: bool) -> tuple[bool, bytes]:
         if not chunk:
             return primed, buf
@@ -171,6 +188,11 @@ class ChatWatcher(threading.Thread):
         finally:
             if self.proc and self.proc.poll() is None:
                 self.proc.terminate()
+                try:
+                    self.proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+                    self.proc.wait()
             log.close()
 
     def _emit(self, offsets: list[float]) -> None:
