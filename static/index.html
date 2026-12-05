@@ -3,12 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Live Clipper</title>
-<link rel="stylesheet" href="/static/style.css?v=2">
+<title>ClipTool</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="stylesheet" href="/static/style.css?v=3">
 </head>
 <body>
 <header>
-  <div class="brand">LIVE CLIPPER</div>
+  <div class="brand">CLIPTOOL</div>
   <div id="status" class="pill idle">idle</div>
   <div id="meta" class="meta">Paste a YouTube live URL then Start</div>
   <div id="uptime" class="uptime"></div>
@@ -20,6 +21,7 @@
     <button id="start" class="primary">Start</button>
     <button id="stop">Stop</button>
     <div id="error" class="error"></div>
+    <button type="button" class="hintlink controlshelp" data-guide="url">How to get a live stream URL</button>
   </section>
 
   <section class="card stats">
@@ -67,9 +69,9 @@
           <button id="save">Save crop</button>
           <button id="refresh">Grab frame</button>
         </div>
-        <p class="hint">Values are percent of the source frame. Green box = webcam, blue = gameplay.
+        <button type="button" class="hint hintlink" data-guide="crop">Values are percent of the source frame. Green box = webcam, blue = gameplay.
           Subtitle: y % of the output height, font size in px.
-          Click Grab frame once the stream is running to calibrate.</p>
+          Click Grab frame once the stream is running to calibrate.</button>
       </div>
     </div>
   </section>
@@ -79,7 +81,37 @@
     <pre id="log"></pre>
   </section>
 </main>
-<!-- shortcut: manual cache bust, bump ?v= whenever app.js changes -->
-<script src="/static/app.js?v=7"></script>
+<dialog id="guide" aria-label="Guide">
+  <form method="dialog" class="guideclose"><button aria-label="Close">&times;</button></form>
+  <section data-panel="url">
+    <h3>How to get a live stream URL</h3>
+    <ol>
+      <li>Open the live stream you want to clip on youtube.com or in the YouTube app.</li>
+      <li>On a computer, click <b>Share</b> below the player, then click <b>Copy</b>.</li>
+      <li>On mobile, tap <b>Share</b> below the player, then tap <b>Copy link</b>.</li>
+      <li>Paste the URL into the field above and click <b>Start</b>.</li>
+    </ol>
+    <p class="hint">youtu.be and youtube.com/watch?v= links both work; the ?si= parameter can stay.
+      If Share is unavailable, copy the video page URL from the browser address bar.
+      Use the video/live URL, not the channel URL. A finished replay works too when available.</p>
+  </section>
+  <section data-panel="crop" hidden>
+    <h3>How to set crop and framing</h3>
+    <ol>
+      <li>Start a stream or open a replay, then click <b>Grab frame</b>. For replays the preview is the video thumbnail.</li>
+      <li>The green box is the webcam; the blue box is the gameplay.</li>
+      <li><b>x</b>/<b>y</b> set the top-left corner and <b>w</b>/<b>h</b> set the size, all as percentages of the source frame.
+        There is no drag: adjust the number fields and watch the boxes in the preview.</li>
+      <li>Match the boxes to the real webcam and gameplay areas, then click <b>Save crop</b>.
+        Crop settings are saved per channel.</li>
+      <li>Output is vertical 9:16: webcam on top, gameplay below. Crop values only choose the source area; the layout is fixed.</li>
+      <li>Subtitle <b>y %</b> is measured from the top of the output and <b>size</b> is font size in px.
+        The yellow dashed line marks the subtitle position.</li>
+      <li><b>Save crop</b> also saves unsaved subtitle changes.</li>
+    </ol>
+  </section>
+</dialog>
+<!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
+<script src="/static/app.js?v=8"></script>
 </body>
 </html>

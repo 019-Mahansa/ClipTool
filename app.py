@@ -1,4 +1,4 @@
-"""Local dashboard for YouTube Live Clipper."""
+"""Local ClipTool dashboard for YouTube live clipping."""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parent
 STATIC = ROOT / "static"
 manager = Manager(ROOT)
 
-app = FastAPI(title="Live Clipper")
+app = FastAPI(title="ClipTool")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 

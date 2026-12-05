@@ -35,7 +35,7 @@ jobs:
           pid=$!
           ok=0
           for _ in $(seq 1 30); do
-            if curl -fsS http://127.0.0.1:8765/ | grep -q "Live Clipper"; then
+            if curl -fsS http://127.0.0.1:8765/ | grep -q "ClipTool"; then
               ok=1
               break
             fi

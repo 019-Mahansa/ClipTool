@@ -303,5 +303,17 @@ $("subtogg").onclick = async () => {
   });
 });
 
+const guide = $("guide");
+document.querySelectorAll("[data-guide]").forEach((btn) => {
+  btn.onclick = () => {
+    guide.querySelectorAll("[data-panel]").forEach((panel) => {
+      panel.hidden = panel.dataset.panel !== btn.dataset.guide;
+    });
+    guide.showModal();
+  };
+});
+// click on the backdrop (outside the dialog box) closes it
+guide.onclick = (e) => { if (e.target === guide) guide.close(); };
+
 const es = new EventSource("/api/events");
 es.onmessage = (ev) => render(JSON.parse(ev.data));
