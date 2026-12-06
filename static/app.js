@@ -12,10 +12,10 @@ let subtitleOn = true;
 let subtitleDraft = null;
 let clientError = "";
 
-function flashError(msg) {
-  clientError = msg;
-  $("error").textContent = msg;
-  setTimeout(() => { if (clientError === msg) clientError = ""; }, 5000);
+function flashError(message) {
+  clientError = message;
+  $("error").textContent = message;
+  setTimeout(() => { if (clientError === message) clientError = ""; }, 5000);
 }
 
 function fmtUptime(sec) {
@@ -131,22 +131,24 @@ function writeRects(rects) {
 }
 
 function renderClips(clips) {
-  const key = clips.map((c) => c.file).join("|");
-  if (key === clipsKey) return;
-  clipsKey = key;
-  const box = $("clips");
-  box.innerHTML = "";
+  const fileList = clips.map((clip) => clip.file).join("|");
+  if (fileList === clipsKey) return;
+  clipsKey = fileList;
+
+  const clipsContainer = $("clips");
+  clipsContainer.innerHTML = "";
   $("clipcount").textContent = clips.length ? `(${clips.length})` : "";
   if (!clips.length) {
-    box.innerHTML = '<div class="empty">No clips yet.</div>';
+    clipsContainer.innerHTML = '<div class="empty">No clips yet.</div>';
     return;
   }
+
   clips.slice().reverse().forEach((clip) => {
-    const el = document.createElement("div");
-    el.className = "clip";
-    el.innerHTML = `<video src="/clips/${encodeURIComponent(clip.file)}" controls preload="metadata"></video>
+    const clipElement = document.createElement("div");
+    clipElement.className = "clip";
+    clipElement.innerHTML = `<video src="/clips/${encodeURIComponent(clip.file)}" controls preload="metadata"></video>
       <div class="cap"><b>score ${clip.score}</b> &middot; ${clip.rate} msg/s<br>${clip.at}</div>`;
-    box.appendChild(el);
+    clipsContainer.appendChild(clipElement);
   });
 }
 

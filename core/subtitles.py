@@ -85,28 +85,46 @@ def transcribe(audio: Path, model_size: str = "small", language: str | None = No
 def group_words(words: list[dict], max_words: int = 3, max_chars: int = 20,
                 max_dur: float = 2.2, max_gap: float = 0.7) -> list[dict]:
     chunks: list[list[dict]] = []
-    current: list[dict] = []
+    current_chunk: list[dict] = []
+
     for word in words:
-        if current:
-            gap = word["start"] - current[-1]["end"]
-            joined = len(" ".join(w["text"] for w in [*current, word]))
-            if (len(current) >= max_words or gap > max_gap or joined > max_chars
-                    or word["end"] - current[0]["start"] > max_dur):
-                chunks.append(current)
-                current = []
-        current.append(word)
-    if current:
-        chunks.append(current)
-    return [{"start": c[0]["start"], "end": c[-1]["end"],
-             "text": " ".join(w["text"] for w in c)} for c in chunks]
+        if current_chunk:
+            gap_seconds = word["start"] - current_chunk[-1]["end"]
+            candidate_text = " ".join(
+                item["text"] for item in [*current_chunk, word]
+            )
+            chunk_duration = word["end"] - current_chunk[0]["start"]
+            should_start_new_chunk = (
+                len(current_chunk) >= max_words
+                or gap_seconds > max_gap
+                or len(candidate_text) > max_chars
+                or chunk_duration > max_dur
+            )
+            if should_start_new_chunk:
+                chunks.append(current_chunk)
+                current_chunk = []
+
+        current_chunk.append(word)
+
+    if current_chunk:
+        chunks.append(current_chunk)
+
+    return [
+        {
+            "start": chunk[0]["start"],
+            "end": chunk[-1]["end"],
+            "text": " ".join(word["text"] for word in chunk),
+        }
+        for chunk in chunks
+    ]
 
 
 def _ass_time(seconds: float) -> str:
-    cs = int(round(max(seconds, 0) * 100))
-    h, rem = divmod(cs, 360000)
-    m, rem = divmod(rem, 6000)
-    s, cs = divmod(rem, 100)
-    return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
+    centiseconds = int(round(max(seconds, 0) * 100))
+    hours, remainder = divmod(centiseconds, 360000)
+    minutes, remainder = divmod(remainder, 6000)
+    whole_seconds, centiseconds = divmod(remainder, 100)
+    return f"{hours}:{minutes:02d}:{whole_seconds:02d}.{centiseconds:02d}"
 
 
 def _escape(text: str) -> str:

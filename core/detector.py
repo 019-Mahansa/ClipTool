@@ -23,21 +23,29 @@ class SpikeDetector:
             self._ticks.popleft()
 
     def rate(self, now: float) -> float:
-        lo = now - self.window
-        total = sum(c for t, c in self._ticks if t >= lo)
+        window_start = now - self.window
+        total = sum(
+            count
+            for timestamp, count in self._ticks
+            if timestamp >= window_start
+        )
         return total / self.window
 
     def baseline(self, now: float) -> float:
-        lo = now - self.baseline_window
-        hi = now - self.window
-        buckets = max(int((hi - lo) // self.window), 0)
-        if buckets < 6:
+        baseline_start = now - self.baseline_window
+        baseline_end = now - self.window
+        bucket_count = max(int((baseline_end - baseline_start) // self.window), 0)
+        if bucket_count < 6:
             return 0.0
-        counts = [0] * buckets
-        for t, c in self._ticks:
-            if lo <= t < hi:
-                counts[min(int((t - lo) // self.window), buckets - 1)] += c
-        return statistics.median(c / self.window for c in counts)
+
+        bucket_counts = [0] * bucket_count
+        for timestamp, message_count in self._ticks:
+            if baseline_start <= timestamp < baseline_end:
+                bucket_index = int((timestamp - baseline_start) // self.window)
+                bucket_index = min(bucket_index, bucket_count - 1)
+                bucket_counts[bucket_index] += message_count
+
+        return statistics.median(count / self.window for count in bucket_counts)
 
     def threshold(self, baseline: float) -> float:
         return max(self.k * baseline, self.min_rate)
@@ -62,14 +70,18 @@ class SpikeDetector:
         }
 
 
-def find_spikes(offsets: list[float], **cfg) -> list[tuple[float, float, float]]:
-    """Detect spikes from replay chat video offsets: [(second, rate, baseline)]."""
-    detector = SpikeDetector(**cfg)
-    counts = Counter(int(offset) for offset in offsets)
-    hits = []
-    for second in sorted(counts):
-        detector.add(second, counts[second])
-        hit = detector.check(second)
-        if hit:
-            hits.append((float(second), *hit))
-    return hits
+def find_spikes(
+    offsets: list[float], **detector_options
+) -> list[tuple[float, float, float]]:
+    """Return replay spikes as (video second, message rate, baseline rate)."""
+    detector = SpikeDetector(**detector_options)
+    messages_by_second = Counter(int(offset) for offset in offsets)
+    spikes = []
+
+    for video_second in sorted(messages_by_second):
+        detector.add(video_second, messages_by_second[video_second])
+        spike = detector.check(video_second)
+        if spike:
+            spikes.append((float(video_second), *spike))
+
+    return spikes

@@ -9,32 +9,32 @@ import time
 from pathlib import Path
 
 
-def _offset_seconds(obj: dict) -> float | None:
-    """Live: offset at the top level. Replay: inside replayChatItemAction."""
-    ms = obj.get("videoOffsetTimeMsec")
-    if ms is None:
-        replay = obj.get("replayChatItemAction")
-        if isinstance(replay, dict):
-            ms = replay.get("videoOffsetTimeMsec")
+def _offset_seconds(message: dict) -> float | None:
+    """Read the message's video offset from either live or replay chat data."""
+    offset_milliseconds = message.get("videoOffsetTimeMsec")
+    if offset_milliseconds is None:
+        replay_action = message.get("replayChatItemAction")
+        if isinstance(replay_action, dict):
+            offset_milliseconds = replay_action.get("videoOffsetTimeMsec")
     try:
-        return int(ms) / 1000
+        return int(offset_milliseconds) / 1000
     except (TypeError, ValueError):
         return None
 
 
 def parse_messages(lines: list[bytes]) -> list[float]:
     """Video offset (seconds) for each chat message. Ignore tickers and broken lines."""
-    offsets = []
+    message_offsets = []
     for line in lines:
         if b'"addChatItemAction"' not in line:
             continue
         try:
-            seconds = _offset_seconds(json.loads(line))
+            offset_seconds = _offset_seconds(json.loads(line))
         except (ValueError, AttributeError):
             continue
-        if seconds is not None:
-            offsets.append(seconds)
-    return offsets
+        if offset_seconds is not None:
+            message_offsets.append(offset_seconds)
+    return message_offsets
 
 
 def _feed(buf: bytes, chunk: bytes) -> tuple[list[float], bytes]:
@@ -204,8 +204,9 @@ class ChatWatcher(threading.Thread):
         if not offsets:
             return
         now = time.time()
-        newest = max(offsets)
-        for off in offsets:
+        newest_offset = max(offsets)
+        for offset in offsets:
             self.messages_seen += 1
-            self.on_message(now - (newest - off))
+            message_time = now - (newest_offset - offset)
+            self.on_message(message_time)
         self.last_message_at = now

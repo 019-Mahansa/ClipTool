@@ -92,8 +92,14 @@ def build_filter(src_w: int, src_h: int, webcam: dict, gameplay: dict,
     )
 
 
-def pick_segments(entries: list[tuple[str, float, float]], t0: float, t1: float) -> list[str]:
-    return [name for name, start, end in entries if end > t0 and start < t1]
+def pick_segments(
+    entries: list[tuple[str, float, float]], t0: float, t1: float
+) -> list[str]:
+    return [
+        name
+        for name, segment_start, segment_end in entries
+        if segment_end > t0 and segment_start < t1
+    ]
 
 
 def _first_pts(path: Path, stream: str) -> float | None:

@@ -28,14 +28,17 @@ def _fmt_time(seconds: float) -> str:
 
 
 def _rate_curve(offsets: list[float], points: int = 180) -> list[float]:
-    """Messages-per-second curve over a replay, downsampled to `points` buckets."""
+    """Return replay messages per second in a fixed number of time buckets."""
     if not offsets:
         return []
-    span = max(max(offsets) / points, 1.0)
-    counts = [0] * points
-    for off in offsets:
-        counts[min(int(off / span), points - 1)] += 1
-    return [round(c / span, 2) for c in counts]
+
+    seconds_per_bucket = max(max(offsets) / points, 1.0)
+    message_counts = [0] * points
+    for offset_seconds in offsets:
+        bucket_index = min(int(offset_seconds / seconds_per_bucket), points - 1)
+        message_counts[bucket_index] += 1
+
+    return [round(count / seconds_per_bucket, 2) for count in message_counts]
 
 
 class Manager:
@@ -299,40 +302,57 @@ class Manager:
 
         pre = self.config["pre"]
         post = min(self.config["post"], max(self.config["max_clip"] - pre, 1))
-        for i, (t, rate, base) in enumerate(spikes, 1):
+        for clip_number, spike in enumerate(spikes, 1):
+            video_second, message_rate, baseline_rate = spike
             if self._job != job or stop_event.is_set():
                 return
-            self.log(f"clip {i}/{len(spikes)}: video {_fmt_time(t)}")
-            self._render_vod_clip(job, url, video_id, t, max(t - pre, 0.0), t + post,
-                                  rate, base, stop_event)
+            self.log(
+                f"clip {clip_number}/{len(spikes)}: video {_fmt_time(video_second)}"
+            )
+            clip_start = max(video_second - pre, 0.0)
+            clip_end = video_second + post
+            self._render_vod_clip(
+                job, url, video_id, video_second, clip_start, clip_end,
+                message_rate, baseline_rate, stop_event,
+            )
         if self._job == job and not stop_event.is_set():
             self.status = "done"
             self.log("replay done")
 
-    def _render_vod_clip(self, job: int, url: str, video_id: str, t: float,
-                         t0: float, t1: float, rate: float, base: float,
-                         stop_event: threading.Event | None = None) -> None:
+    def _render_vod_clip(
+        self, job: int, url: str, video_id: str, video_second: float,
+        clip_start: float, clip_end: float, message_rate: float,
+        baseline_rate: float, stop_event: threading.Event | None = None,
+    ) -> None:
         stop_event = stop_event or self._stop
         section = None
         try:
             section = download_section(
-                url, t0, t1, self.buffer_dir / f"sec_{int(t)}.mp4")
+                url, clip_start, clip_end,
+                self.buffer_dir / f"sec_{int(video_second)}.mp4",
+            )
             if self._job != job or stop_event.is_set():
                 return
-            safe = re.sub(r"[^A-Za-z0-9_-]+", "_", self.channel)[:40] or "channel"
-            stem = f"{safe}_{video_id}" if video_id else safe
-            out = self.clips_dir / f"{stem}_{int(t)}.mp4"
-            render([section.name], out, self.rects_for(self.channel), self.buffer_dir,
-                   self.log, self._subtitle_opts(), max_duration=t1 - t0)
-            score = rate / base if base > 0 else rate / self.config["min_rate"]
+            safe_channel = (
+                re.sub(r"[^A-Za-z0-9_-]+", "_", self.channel)[:40] or "channel"
+            )
+            clip_stem = f"{safe_channel}_{video_id}" if video_id else safe_channel
+            output_path = self.clips_dir / f"{clip_stem}_{int(video_second)}.mp4"
+            render(
+                [section.name], output_path, self.rects_for(self.channel), self.buffer_dir,
+                self.log, self._subtitle_opts(),
+                max_duration=clip_end - clip_start,
+            )
+            score = (message_rate / baseline_rate if baseline_rate > 0
+                     else message_rate / self.config["min_rate"])
             self.clips.append({
-                "file": out.name,
+                "file": output_path.name,
                 "score": round(score, 2),
-                "rate": round(rate, 1),
-                "at": f"video {_fmt_time(t)}",
+                "rate": round(message_rate, 1),
+                "at": f"video {_fmt_time(video_second)}",
                 "title": self.title,
             })
-            self.log(f"clip saved: {out.name}")
+            self.log(f"clip saved: {output_path.name}")
         except Exception as exc:
             self.log(f"clip failed: {exc}")
         finally:
@@ -419,54 +439,80 @@ class Manager:
 
     # ---- detection ----
 
-    def _on_chat(self, t: float) -> None:
-        self.detector.add(t)
-        hit = self.detector.check(t)
-        if not hit:
+    def _on_chat(self, message_time: float) -> None:
+        self.detector.add(message_time)
+        spike = self.detector.check(message_time)
+        if not spike:
             return
-        rate, base = hit
+
+        message_rate, baseline_rate = spike
         self.clips_scheduled += 1
-        self.log(f"spike {rate:.1f} msg/s (baseline {base:.1f})")
+        self.log(
+            f"spike {message_rate:.1f} msg/s (baseline {baseline_rate:.1f})"
+        )
         threading.Thread(
             target=self._clip_worker,
-            args=(t, rate, base, self._job, self.recorder, self._stop, self.channel),
-            daemon=True).start()
+            args=(
+                message_time, message_rate, baseline_rate, self._job,
+                self.recorder, self._stop, self.channel,
+            ),
+            daemon=True,
+        ).start()
 
-    def _clip_worker(self, spike_wall: float, rate: float, base: float, job: int,
-                     recorder: Recorder, stop_event: threading.Event,
-                     channel: str) -> None:
+    def _clip_worker(self, spike_time: float, message_rate: float,
+                     baseline_rate: float, job: int, recorder: Recorder,
+                     stop_event: threading.Event, channel: str) -> None:
         if recorder.outdir is None:
             return
         try:
-            pre = self.config["pre"]
-            post = min(self.config["post"], max(self.config["max_clip"] - pre, 1))
-            t0 = max(recorder.stream_time(spike_wall) - pre, 0.0)
-            t1 = recorder.stream_time(spike_wall) + post
-            while time.time() < spike_wall + post + 2:
+            pre_seconds = self.config["pre"]
+            post_seconds = min(
+                self.config["post"], max(self.config["max_clip"] - pre_seconds, 1)
+            )
+            stream_second = recorder.stream_time(spike_time)
+            clip_start = max(stream_second - pre_seconds, 0.0)
+            clip_end = stream_second + post_seconds
+
+            while time.time() < spike_time + post_seconds + 2:
                 if self._job != job or stop_event.is_set():
                     return
                 time.sleep(0.5)
             if self._job != job or stop_event.is_set():
                 return
+
             with self._render_lock:
                 if self._job != job or stop_event.is_set():
                     return
-                names = pick_segments(recorder.segments(), t0, t1)
-                if not names:
+                segment_names = pick_segments(
+                    recorder.segments(), clip_start, clip_end
+                )
+                if not segment_names:
                     self.log("clip cancelled: empty buffer")
                     return
-                safe = re.sub(r"[^A-Za-z0-9_-]+", "_", channel)[:40] or "channel"
-                out = self.clips_dir / f"{safe}_{int(spike_wall)}.mp4"
-                render(names, out, self.rects_for(channel), self.buffer_dir, self.log,
-                       self._subtitle_opts(), max_duration=self.config["max_clip"])
-            score = rate / base if base > 0 else rate / self.config["min_rate"]
+
+                safe_channel = (
+                    re.sub(r"[^A-Za-z0-9_-]+", "_", channel)[:40] or "channel"
+                )
+                output_path = self.clips_dir / f"{safe_channel}_{int(spike_time)}.mp4"
+                render(
+                    segment_names, output_path, self.rects_for(channel),
+                    self.buffer_dir, self.log, self._subtitle_opts(),
+                    max_duration=self.config["max_clip"],
+                )
+
+            score = (message_rate / baseline_rate if baseline_rate > 0
+                     else message_rate / self.config["min_rate"])
             self.clips.append({
-                "file": out.name,
+                "file": output_path.name,
                 "score": round(score, 2),
-                "rate": round(rate, 1),
-                "at": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(spike_wall)),
+                "rate": round(message_rate, 1),
+                "at": time.strftime(
+                    "%Y-%m-%d %H:%M:%S", time.localtime(spike_time)
+                ),
                 "title": self.title,
             })
-            self.log(f"clip saved: {out.name} ({len(names)} segments)")
+            self.log(
+                f"clip saved: {output_path.name} ({len(segment_names)} segments)"
+            )
         except Exception as exc:
             self.log(f"clip failed: {exc}")

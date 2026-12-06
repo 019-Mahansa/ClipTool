@@ -103,16 +103,19 @@ class Recorder:
         path = self.outdir / "list.csv"
         if not path.exists():
             return []
-        entries = []
+        segments = []
         for line in path.read_text(encoding="utf-8", errors="ignore").splitlines():
-            parts = line.strip().split(",")
-            if len(parts) != 3:
+            fields = line.strip().split(",")
+            if len(fields) != 3:
                 continue
             try:
-                entries.append((Path(parts[0]).name, float(parts[1]), float(parts[2])))
+                segment_name = Path(fields[0]).name
+                start_seconds = float(fields[1])
+                end_seconds = float(fields[2])
             except ValueError:
                 continue
-        return entries
+            segments.append((segment_name, start_seconds, end_seconds))
+        return segments
 
     def prune(self, keep_seconds: float) -> None:
         if not self.outdir or not self.outdir.exists():
