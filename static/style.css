@@ -118,7 +118,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 .rectrow { display: grid; grid-template-columns: minmax(280px, 640px) 1fr; gap: 18px; align-items: start; }
 .previewwrap { position: relative; background: #000; border-radius: 8px; overflow: hidden; }
-#preview { width: 100%; display: block; }
+#preview { width: 100%; display: block; touch-action: none; }
 .nopreview {
   position: absolute; inset: 0; display: grid; place-items: center;
   color: var(--dim); font-size: 13px;

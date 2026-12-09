@@ -2,7 +2,10 @@ const $ = (id) => document.getElementById(id);
 if (!$("suby") && $("subx")) $("subx").id = "suby";
 const history = [];
 const MAX_POINTS = 180;
+const CROP_HANDLE_SIZE = 10;
+const MIN_CROP_SIZE = 0.01;
 let previewImg = null;
+let cropDrag = null;
 let rectDirty = false;
 let clipsKey = "";
 let currentChannel = "";
@@ -64,6 +67,19 @@ function drawBox(ctx, rect, w, h, color, label) {
   ctx.fillStyle = color;
   ctx.font = "bold 12px Segoe UI, sans-serif";
   ctx.fillText(label, x + 4, y + 14);
+
+  const halfHandle = CROP_HANDLE_SIZE / 2;
+  const corners = [
+    [x, y], [x + bw, y], [x, y + bh], [x + bw, y + bh],
+  ];
+  ctx.fillStyle = "#0d0f12";
+  ctx.lineWidth = 1;
+  for (const [cornerX, cornerY] of corners) {
+    const handleX = cornerX - halfHandle;
+    const handleY = cornerY - halfHandle;
+    ctx.fillRect(handleX, handleY, CROP_HANDLE_SIZE, CROP_HANDLE_SIZE);
+    ctx.strokeRect(handleX, handleY, CROP_HANDLE_SIZE, CROP_HANDLE_SIZE);
+  }
 }
 
 function drawPreview() {
@@ -121,13 +137,115 @@ function readRects() {
 
 function writeRects(rects) {
   const write = (p, r) => {
-    $(p + "x").value = Math.round(r.x * 100);
-    $(p + "y").value = Math.round(r.y * 100);
-    $(p + "w").value = Math.round(r.w * 100);
-    $(p + "h").value = Math.round(r.h * 100);
+    const x = Math.round(r.x * 100);
+    const y = Math.round(r.y * 100);
+    $(p + "x").value = x;
+    $(p + "y").value = y;
+    $(p + "w").value = Math.min(Math.round(r.w * 100), 100 - x);
+    $(p + "h").value = Math.min(Math.round(r.h * 100), 100 - y);
   };
   write("w", rects.webcam);
   write("g", rects.gameplay);
+}
+
+function canvasPoint(event, canvas) {
+  const bounds = canvas.getBoundingClientRect();
+  if (!bounds.width || !bounds.height) return null;
+  return {
+    x: (event.clientX - bounds.left) * canvas.width / bounds.width,
+    y: (event.clientY - bounds.top) * canvas.height / bounds.height,
+  };
+}
+
+function clamp(value, min, max) {
+  return Math.min(Math.max(value, min), max);
+}
+
+function fitCropRect(rect) {
+  const w = clamp(rect.w, MIN_CROP_SIZE, 1);
+  const h = clamp(rect.h, MIN_CROP_SIZE, 1);
+  return {
+    x: clamp(rect.x, 0, 1 - w),
+    y: clamp(rect.y, 0, 1 - h),
+    w,
+    h,
+  };
+}
+
+function cropTargetAt(point, rects, canvas) {
+  const boxes = [
+    { name: "webcam", rect: rects.webcam },
+    { name: "gameplay", rect: rects.gameplay },
+  ];
+
+  for (const box of boxes) {
+    const { x, y, w, h } = box.rect;
+    const handles = [
+      { name: "top-left", x, y, cursor: "nwse-resize" },
+      { name: "top-right", x: x + w, y, cursor: "nesw-resize" },
+      { name: "bottom-left", x, y: y + h, cursor: "nesw-resize" },
+      { name: "bottom-right", x: x + w, y: y + h, cursor: "nwse-resize" },
+    ];
+
+    for (const handle of handles) {
+      const handleX = handle.x * canvas.width;
+      const handleY = handle.y * canvas.height;
+      if (Math.hypot(point.x - handleX, point.y - handleY) <= CROP_HANDLE_SIZE) {
+        return {
+          rectName: box.name,
+          mode: "resize",
+          handle: handle.name,
+          cursor: handle.cursor,
+        };
+      }
+    }
+  }
+
+  for (const box of boxes) {
+    const { x, y, w, h } = box.rect;
+    const insideX = point.x >= x * canvas.width && point.x <= (x + w) * canvas.width;
+    const insideY = point.y >= y * canvas.height && point.y <= (y + h) * canvas.height;
+    if (insideX && insideY) {
+      return { rectName: box.name, mode: "move", cursor: "move" };
+    }
+  }
+
+  return null;
+}
+
+function draggedCropRect(drag, point, canvas) {
+  const deltaX = (point.x - drag.startPoint.x) / canvas.width;
+  const deltaY = (point.y - drag.startPoint.y) / canvas.height;
+  const rect = drag.originalRect;
+
+  if (drag.mode === "move") {
+    return {
+      ...rect,
+      x: clamp(rect.x + deltaX, 0, 1 - rect.w),
+      y: clamp(rect.y + deltaY, 0, 1 - rect.h),
+    };
+  }
+
+  const movesLeft = drag.handle.includes("left");
+  const movesRight = drag.handle.includes("right");
+  const movesTop = drag.handle.includes("top");
+  const movesBottom = drag.handle.includes("bottom");
+  const right = rect.x + rect.w;
+  const bottom = rect.y + rect.h;
+  const x = movesLeft
+    ? clamp(rect.x + deltaX, 0, right - MIN_CROP_SIZE)
+    : rect.x;
+  const y = movesTop
+    ? clamp(rect.y + deltaY, 0, bottom - MIN_CROP_SIZE)
+    : rect.y;
+  const newRight = movesRight
+    ? clamp(right + deltaX, x + MIN_CROP_SIZE, 1)
+    : right;
+  const newBottom = movesBottom
+    ? clamp(bottom + deltaY, y + MIN_CROP_SIZE, 1)
+    : bottom;
+
+  return { x, y, w: newRight - x, h: newBottom - y };
 }
 
 function renderClips(clips) {
@@ -304,6 +422,53 @@ $("subtogg").onclick = async () => {
     drawPreview();
   });
 });
+
+const previewCanvas = $("preview");
+previewCanvas.addEventListener("pointerdown", (event) => {
+  if (event.button !== 0) return;
+
+  const point = canvasPoint(event, previewCanvas);
+  if (!point) return;
+  const rects = readRects();
+  const target = cropTargetAt(point, rects, previewCanvas);
+  if (!target) return;
+
+  cropDrag = {
+    ...target,
+    pointerId: event.pointerId,
+    startPoint: point,
+    originalRect: fitCropRect(rects[target.rectName]),
+  };
+  previewCanvas.setPointerCapture(event.pointerId);
+  previewCanvas.style.cursor = target.cursor;
+  event.preventDefault();
+});
+
+previewCanvas.addEventListener("pointermove", (event) => {
+  const point = canvasPoint(event, previewCanvas);
+  if (!point) return;
+
+  if (cropDrag && cropDrag.pointerId === event.pointerId) {
+    const rects = readRects();
+    rects[cropDrag.rectName] = draggedCropRect(cropDrag, point, previewCanvas);
+    writeRects(rects);
+    rectDirty = true;
+    drawPreview();
+    return;
+  }
+
+  const target = cropTargetAt(point, readRects(), previewCanvas);
+  previewCanvas.style.cursor = target?.cursor || "default";
+});
+
+function endCropDrag(event) {
+  if (!cropDrag || cropDrag.pointerId !== event.pointerId) return;
+  cropDrag = null;
+  previewCanvas.style.cursor = "default";
+}
+
+previewCanvas.addEventListener("pointerup", endCropDrag);
+previewCanvas.addEventListener("pointercancel", endCropDrag);
 
 const guide = $("guide");
 document.querySelectorAll("[data-guide]").forEach((btn) => {

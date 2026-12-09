@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipTool</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=3">
+<link rel="stylesheet" href="/static/style.css?v=4">
 </head>
 <body>
 <header>
@@ -69,8 +69,8 @@
           <button id="save">Save crop</button>
           <button id="refresh">Grab frame</button>
         </div>
-        <button type="button" class="hint hintlink" data-guide="crop">Values are percent of the source frame. Green box = webcam, blue = gameplay.
-          Subtitle: y % of the output height, font size in px.
+        <button type="button" class="hint hintlink" data-guide="crop">Drag a box to move it or drag a corner to resize it. Green = webcam, blue = gameplay.
+          Values are percent of the source frame. Subtitle: y % of output height, size in px.
           Click Grab frame once the stream is running to calibrate.</button>
       </div>
     </div>
@@ -101,7 +101,7 @@
       <li>Start a stream or open a replay, then click <b>Grab frame</b>. For replays the preview is the video thumbnail.</li>
       <li>The green box is the webcam; the blue box is the gameplay.</li>
       <li><b>x</b>/<b>y</b> set the top-left corner and <b>w</b>/<b>h</b> set the size, all as percentages of the source frame.
-        There is no drag: adjust the number fields and watch the boxes in the preview.</li>
+        Drag a box to move it or drag a corner to resize it. You can also adjust the number fields.</li>
       <li>Match the boxes to the real webcam and gameplay areas, then click <b>Save crop</b>.
         Crop settings are saved per channel.</li>
       <li>Output is vertical 9:16: webcam on top, gameplay below. Crop values only choose the source area; the layout is fixed.</li>
@@ -112,6 +112,6 @@
   </section>
 </dialog>
 <!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
-<script src="/static/app.js?v=8"></script>
+<script src="/static/app.js?v=9"></script>
 </body>
 </html>
