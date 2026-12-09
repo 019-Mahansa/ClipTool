@@ -120,6 +120,7 @@ function drawSubtitle(ctx, w, h) {
 
 function readSubtitle() {
   return {
+    subtitle_language: $("sublang").value || null,
     subtitle_y: (+$("suby").value || 0) / 100,
     subtitle_size: +$("subsize").value || 76,
   };
@@ -315,9 +316,11 @@ function render(state) {
   if (!rectDirty && document.activeElement?.tagName !== "INPUT") {
     writeRects(state.rects);
     if (!subtitleDraft) {
+      $("sublang").value = state.subtitle.language || "";
       $("suby").value = Math.round(state.subtitle.y * 100);
       $("subsize").value = state.subtitle.size;
-    } else if (subtitleDraft.subtitle_y === state.subtitle.y &&
+    } else if (subtitleDraft.subtitle_language === (state.subtitle.language || null) &&
+               subtitleDraft.subtitle_y === state.subtitle.y &&
                subtitleDraft.subtitle_size === state.subtitle.size) {
       subtitleDraft = null;
     }
@@ -416,6 +419,7 @@ $("subtogg").onclick = async () => {
   subtitleDraft = readSubtitle();
   drawPreview();
 }));
+$("sublang").addEventListener("change", () => { subtitleDraft = readSubtitle(); });
 ["wx", "wy", "ww", "wh", "gx", "gy", "gw", "gh"].forEach((id) => {
   $(id).addEventListener("input", () => {
     rectDirty = true;

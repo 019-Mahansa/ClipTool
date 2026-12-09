@@ -77,11 +77,11 @@ daftar aset dan `SHA256SUMS`.
    dashboard: klik **Grab frame** (di replay yang tampil adalah thumbnail video),
    lalu isi x/y/w/h (persen) sampai kotak hijau pas di webcam dan kotak biru pas
    di gameplay, lalu **Save crop**. Rect disimpan per channel.
-5. Posisi Y dan ukuran subtitle diatur di fieldset **Subtitle** (y % dari tinggi
-   output, ukuran font dalam px), lalu **Save subtitle**. Garis putus-putus
-   kuning di preview menandai posisi subtitle. Tombol **Subtitle: ON/OFF**
-   mematikan atau menyalakan subtitle untuk klip berikutnya. **Save crop** juga
-   menyimpan subtitle yang belum di-save. Dashboard memakai bahasa Inggris.
+5. Pilih bahasa subtitle di fieldset **Subtitle** (atau biarkan **Auto-detect**),
+   atur posisi Y dan ukuran, lalu klik **Save subtitle**. Garis putus-putus kuning
+   menandai posisi subtitle. Tombol **Subtitle: ON/OFF** mematikan atau menyalakan
+   subtitle untuk klip berikutnya. **Save crop** juga menyimpan setelan subtitle
+   yang belum di-save. Dashboard memakai bahasa Inggris.
 
 ## Setelan
 
@@ -99,7 +99,7 @@ daftar aset dan `SHA256SUMS`.
 | `cooldown` | jeda minimum antar klip, detik |
 | `subtitles` | auto subtitle via faster-whisper (default `true`) |
 | `subtitle_model` | ukuran model whisper (default `small`) |
-| `subtitle_language` | kode bahasa, `null` = deteksi otomatis |
+| `subtitle_language` | `en`, `zh`, `id`, `ja`, `ar`; `null` = deteksi otomatis |
 | `subtitle_y` | posisi vertikal subtitle, 0..1 dari atas (default `0.51` = tengah) |
 | `subtitle_size` | ukuran font subtitle dalam px (default `76`) |
 

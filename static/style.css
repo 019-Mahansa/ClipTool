@@ -81,7 +81,7 @@ h2 {
   min-width: 260px;
 }
 
-input, button {
+input, select, button {
   font: inherit;
   color: var(--text);
   background: #0f1216;
@@ -90,7 +90,7 @@ input, button {
   padding: 9px 12px;
 }
 
-input:focus { outline: 1px solid #3a4452; }
+input:focus, select:focus { outline: 1px solid #3a4452; }
 
 button { cursor: pointer; }
 button:hover { border-color: #3a4452; }
@@ -126,6 +126,7 @@ button:disabled { opacity: .45; cursor: default; }
 .rectinputs { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; }
 .rectinputs label { color: var(--dim); display: flex; align-items: center; gap: 6px; }
 .rectinputs input { width: 68px; }
+.rectinputs select { min-width: 125px; }
 .rectinputs fieldset {
   border: 1px solid var(--line);
   border-radius: 8px;

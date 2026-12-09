@@ -60,6 +60,16 @@
         </fieldset>
         <fieldset class="subtitle">
           <legend>Subtitle</legend>
+          <label>language
+            <select id="sublang">
+              <option value="">Auto-detect</option>
+              <option value="en">English</option>
+              <option value="zh">Chinese</option>
+              <option value="id">Indonesian</option>
+              <option value="ja">Japanese</option>
+              <option value="ar">Arabic</option>
+            </select>
+          </label>
           <label>y % <input id="suby" type="number" step="1" min="0" max="100"></label>
           <label>size <input id="subsize" type="number" step="1" min="20" max="200"></label>
           <button id="subtogg" type="button">Subtitle: ON</button>
@@ -112,6 +122,6 @@
   </section>
 </dialog>
 <!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
-<script src="/static/app.js?v=9"></script>
+<script src="/static/app.js?v=10"></script>
 </body>
 </html>

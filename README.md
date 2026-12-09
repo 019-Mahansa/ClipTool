@@ -79,11 +79,11 @@ assets and `SHA256SUMS`.
    video thumbnail), then set x/y/w/h (percent) until the green box fits the
    webcam and the blue box fits the gameplay, then **Save crop**. Rects are
    stored per channel.
-5. Set the subtitle Y position and size in the **Subtitle** fieldset (y % of the
-   output height, font size in px), then **Save subtitle**. The yellow dashed
-   line in the preview marks the subtitle position. The **Subtitle: ON/OFF**
-   button disables or enables subtitles for the next clips. **Save crop** also
-   saves any unsaved subtitle changes.
+5. Choose the subtitle language in the **Subtitle** fieldset (or leave
+   **Auto-detect** selected), set Y position and size, then click **Save subtitle**.
+   The yellow dashed line marks the subtitle position. **Subtitle: ON/OFF**
+   disables or enables subtitles for the next clips. **Save crop** also saves
+   unsaved subtitle settings.
 
 ## Settings
 
@@ -101,7 +101,7 @@ assets and `SHA256SUMS`.
 | `cooldown` | minimum time between clips, seconds |
 | `subtitles` | auto subtitles via faster-whisper (default `true`) |
 | `subtitle_model` | whisper model size (default `small`) |
-| `subtitle_language` | language code, `null` = auto-detect |
+| `subtitle_language` | `en`, `zh`, `id`, `ja`, `ar`; `null` = auto-detect |
 | `subtitle_y` | vertical subtitle position, 0..1 from the top (default `0.51` = center) |
 | `subtitle_size` | subtitle font size in px (default `76`) |
 

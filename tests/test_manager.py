@@ -1,5 +1,7 @@
 import time
 
+import pytest
+
 from core.manager import DEFAULT_GAMEPLAY, DEFAULT_WEBCAM, Manager
 
 
@@ -128,7 +130,9 @@ def test_save_config_clamps_and_persists(tmp_path):
     manager.save_config({"subtitle_y": 2, "subtitle_size": 5000})
     assert manager.config["subtitle_y"] == 1.0
     assert manager.config["subtitle_size"] == 200
-    assert manager.state()["subtitle"] == {"enabled": True, "y": 1.0, "size": 200}
+    assert manager.state()["subtitle"] == {
+        "enabled": True, "language": None, "y": 1.0, "size": 200
+    }
     assert Manager(tmp_path).config["subtitle_y"] == 1.0
     assert "subtitle_x" not in manager.config
 
@@ -140,6 +144,20 @@ def test_subtitles_toggle_persists(tmp_path):
     assert Manager(tmp_path).config["subtitles"] is False
     manager.save_config({"subtitles": True})
     assert manager.state()["subtitle"]["enabled"] is True
+
+
+def test_subtitle_language_saves_and_reaches_render_opts(tmp_path):
+    manager = Manager(tmp_path)
+    manager.save_config({"subtitle_language": "ja"})
+    assert manager.state()["subtitle"]["language"] == "ja"
+    assert manager._subtitle_opts()["language"] == "ja"
+    assert Manager(tmp_path).config["subtitle_language"] == "ja"
+
+
+def test_subtitle_language_rejects_unsupported_values(tmp_path):
+    manager = Manager(tmp_path)
+    with pytest.raises(ValueError, match="unsupported subtitle language"):
+        manager.save_config({"subtitle_language": []})
 
 
 def test_vod_pipeline_renders_each_spike(tmp_path, monkeypatch):

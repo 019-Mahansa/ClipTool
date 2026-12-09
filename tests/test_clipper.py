@@ -45,6 +45,36 @@ def test_build_filter_burns_subtitles_before_output():
     assert "pad=1080:1920:0:0:black,ass=sub.ass[v]" in f
 
 
+def test_render_without_subtitles_skips_transcription(tmp_path, monkeypatch):
+    (tmp_path / "seg_000000.ts").write_bytes(b"")
+    calls = []
+
+    class Result:
+        returncode = 0
+        stderr = ""
+
+    monkeypatch.setattr(clipper, "_probe_size", lambda *args: (1920, 1080))
+    monkeypatch.setattr(clipper, "_has_audio", lambda path: True)
+    monkeypatch.setattr(clipper, "_audio_chain", lambda path: "anull")
+    monkeypatch.setattr(
+        clipper, "_burn_subtitles",
+        lambda *args: pytest.fail("subtitle transcription should be skipped"),
+    )
+    monkeypatch.setattr(clipper, "video_encoders", lambda: [["-c:v", "libx264"]])
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        return Result()
+
+    monkeypatch.setattr(clipper.subprocess, "run", fake_run)
+
+    clipper.render(["seg_000000.ts"], tmp_path / "out.mp4", {}, tmp_path,
+                   log=lambda msg: None, subtitle_opts={"enabled": False})
+
+    filter_complex = calls[-1][calls[-1].index("-filter_complex") + 1]
+    assert "ass=" not in filter_complex
+
+
 def test_render_caps_duration(tmp_path, monkeypatch):
     (tmp_path / "seg_000000.ts").write_bytes(b"")
     calls = []

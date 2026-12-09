@@ -21,6 +21,7 @@ DEFAULT_CONFIG = {"pre": 20, "post": 30, "cooldown": 60, "window": 10,
                   "max_clip": 50, "subtitles": True,
                   "subtitle_model": "small", "subtitle_language": None,
                   "subtitle_y": 0.51, "subtitle_size": 76}
+SUBTITLE_LANGUAGES = {"en", "zh", "id", "ja", "ar"}
 
 
 def _fmt_time(seconds: float) -> str:
@@ -95,6 +96,7 @@ class Manager:
             "logs": list(self.logs)[-60:],
             "rects": self.rects_for(self.channel),
             "subtitle": {"enabled": bool(self.config.get("subtitles", True)),
+                         "language": self.config.get("subtitle_language"),
                          "y": self.config.get("subtitle_y", 0.51),
                          "size": self.config.get("subtitle_size", 76)},
             "vod_curve": self.vod_curve if self.status in ("vod", "done") else [],
@@ -150,6 +152,13 @@ class Manager:
     def save_config(self, patch: dict) -> None:
         if "subtitles" in patch:
             self.config["subtitles"] = bool(patch["subtitles"])
+        if "subtitle_language" in patch:
+            language = patch["subtitle_language"]
+            if language is not None and (
+                not isinstance(language, str) or language not in SUBTITLE_LANGUAGES
+            ):
+                raise ValueError("unsupported subtitle language")
+            self.config["subtitle_language"] = language
         if "subtitle_y" in patch:
             self.config["subtitle_y"] = min(max(float(patch["subtitle_y"]), 0.0), 1.0)
         if "subtitle_size" in patch:
