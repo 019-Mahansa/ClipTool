@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipTool</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=4">
+<link rel="stylesheet" href="/static/style.css?v=5">
 </head>
 <body>
 <header>
   <div class="brand">CLIPTOOL</div>
   <div id="status" class="pill idle">idle</div>
   <div id="meta" class="meta">Paste a YouTube live URL then Start</div>
+  <button id="settings" type="button">Video Settings</button>
   <div id="uptime" class="uptime"></div>
 </header>
 
@@ -32,7 +33,9 @@
   </section>
 
   <section class="card">
-    <h2>Clips <span id="clipcount" class="dim"></span></h2>
+    <h2 class="sectionhead">Clips <span id="clipcount" class="dim"></span>
+      <button id="openfolder" type="button" class="smallbtn" hidden>Buka Folder Klip</button>
+    </h2>
     <div id="clips" class="grid"><div class="empty">No clips yet.</div></div>
   </section>
 
@@ -58,7 +61,7 @@
           <label>w <input id="gw" type="number" step="1" min="1" max="100"></label>
           <label>h <input id="gh" type="number" step="1" min="1" max="100"></label>
         </fieldset>
-        <fieldset class="subtitle">
+        <fieldset class="subtitle" id="subtitlefield">
           <legend>Subtitle</legend>
           <label>language
             <select id="sublang">
@@ -75,6 +78,7 @@
           <button id="subtogg" type="button">Subtitle: ON</button>
           <button id="savesub">Save subtitle</button>
         </fieldset>
+        <div id="subtitlelocked" class="subtitlelocked" hidden>Subtitle dinonaktifkan di versi Android agar pemotongan klip cepat, ringan, dan hemat RAM.</div>
         <div class="rectactions">
           <button id="save">Save crop</button>
           <button id="refresh">Grab frame</button>
@@ -121,7 +125,27 @@
     </ol>
   </section>
 </dialog>
+<dialog id="videosettings" aria-label="Video Settings">
+  <form method="dialog" class="guideclose"><button aria-label="Close">&times;</button></form>
+  <h3>Video Settings</h3>
+  <p id="devicespec" class="hint"></p>
+  <div class="settingrow">
+    <label for="vres">Resolusi Output</label>
+    <select id="vres"></select>
+    <div id="vresinfo" class="settinghint"></div>
+  </div>
+  <div class="settingrow">
+    <label for="vpreset">Encoder / Preset Kecepatan</label>
+    <select id="vpreset"></select>
+    <div id="vpresetinfo" class="settinghint"></div>
+  </div>
+  <p class="hint">Subtitle dinonaktifkan di versi Android agar pemotongan klip cepat, ringan, dan hemat RAM.</p>
+  <div class="rectactions">
+    <button id="savevideo" type="button" class="primary">Simpan</button>
+    <button id="cancelvideo" type="button">Batal</button>
+  </div>
+</dialog>
 <!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
-<script src="/static/app.js?v=10"></script>
+<script src="/static/app.js?v=12"></script>
 </body>
 </html>

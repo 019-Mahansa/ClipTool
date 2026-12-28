@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ClipTool" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/cliptool_bg</item>
+        <item name="android:colorBackground">@color/cliptool_bg</item>
+        <item name="android:colorAccent">@color/cliptool_accent</item>
+        <item name="android:colorPrimary">@color/cliptool_card</item>
+        <item name="android:colorPrimaryDark">@color/cliptool_bg</item>
+        <item name="android:textColorPrimary">@color/cliptool_text</item>
+        <item name="android:textColorSecondary">@color/cliptool_dim</item>
+        <item name="android:statusBarColor">@color/cliptool_bg</item>
+        <item name="android:navigationBarColor">@color/cliptool_bg</item>
+    </style>
+</resources>

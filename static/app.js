@@ -2,7 +2,8 @@ const $ = (id) => document.getElementById(id);
 if (!$("suby") && $("subx")) $("subx").id = "suby";
 const history = [];
 const MAX_POINTS = 180;
-const CROP_HANDLE_SIZE = 10;
+const COARSE_POINTER = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+const CROP_HANDLE_SIZE = COARSE_POINTER ? 22 : 10;
 const MIN_CROP_SIZE = 0.01;
 let previewImg = null;
 let cropDrag = null;
@@ -14,11 +15,31 @@ let previewRequested = false;
 let subtitleOn = true;
 let subtitleDraft = null;
 let clientError = "";
+let isAndroid = false;
+let latestState = null;
 
 function flashError(message) {
   clientError = message;
   $("error").textContent = message;
   setTimeout(() => { if (clientError === message) clientError = ""; }, 5000);
+}
+
+function escapeHtml(value) {
+  return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[ch]);
+}
+
+function setSharedUrl(url) {
+  if (!url) return;
+  const match = String(url).match(/https?:\/\/\S+/);
+  $("url").value = match ? match[0].replace(/[),.;]+$/, "") : String(url).trim();
+  $("url").focus();
+}
+window.setSharedUrl = setSharedUrl;
+if (window.__clipToolSharedUrl) {
+  setSharedUrl(window.__clipToolSharedUrl);
+  window.__clipToolSharedUrl = null;
 }
 
 function fmtUptime(sec) {
@@ -101,6 +122,7 @@ function drawPreview() {
 }
 
 function drawSubtitle(ctx, w, h) {
+  if (isAndroid) return;
   const y = Math.min(Math.max((+$("suby").value || 0) / 100, 0), 1) * h;
   const size = Math.max(9, (+$("subsize").value || 76) * h / 1920);
   ctx.save();
@@ -249,8 +271,35 @@ function draggedCropRect(drag, point, canvas) {
   return { x, y, w: newRight - x, h: newBottom - y };
 }
 
-function renderClips(clips) {
-  const fileList = clips.map((clip) => clip.file).join("|");
+async function openClip(clip) {
+  try {
+    const res = await post("/api/open-clip", {
+      file: clip.file,
+      content_uri: clip.content_uri || "",
+      display_path: clip.display_path || "",
+    });
+    if (res && res.ok === false) throw new Error(res.error || "gagal membuka klip");
+    clientError = "";
+  } catch (e) {
+    flashError(e.message);
+  }
+}
+
+async function openClipsFolder(displayPath) {
+  try {
+    const res = await post("/api/open-folder", {
+      display_path: displayPath || "Movies/ClipTool",
+    });
+    if (res && res.ok === false) throw new Error(res.error || "gagal membuka folder");
+    clientError = "";
+  } catch (e) {
+    flashError(e.message);
+  }
+}
+
+function renderClips(clips, androidMode) {
+  const fileList = (androidMode ? "a:" : "d:") + clips.map((clip) =>
+    [clip.file, clip.content_uri || "", clip.display_path || ""].join("|")).join(",");
   if (fileList === clipsKey) return;
   clipsKey = fileList;
 
@@ -258,20 +307,61 @@ function renderClips(clips) {
   clipsContainer.innerHTML = "";
   $("clipcount").textContent = clips.length ? `(${clips.length})` : "";
   if (!clips.length) {
-    clipsContainer.innerHTML = '<div class="empty">No clips yet.</div>';
+    clipsContainer.innerHTML = androidMode
+      ? '<div class="empty">Belum ada klip.</div>'
+      : '<div class="empty">No clips yet.</div>';
     return;
   }
 
   clips.slice().reverse().forEach((clip) => {
     const clipElement = document.createElement("div");
     clipElement.className = "clip";
-    clipElement.innerHTML = `<video src="/clips/${encodeURIComponent(clip.file)}" controls preload="metadata"></video>
-      <div class="cap"><b>score ${clip.score}</b> &middot; ${clip.rate} msg/s<br>${clip.at}</div>`;
+    if (androidMode) {
+      clipElement.classList.add("androidclip");
+      clipElement.setAttribute("role", "button");
+      clipElement.setAttribute("tabindex", "0");
+      const title = escapeHtml(clip.title || "Klip ClipTool");
+      const displayPath = escapeHtml(clip.display_path || "");
+      clipElement.innerHTML = `<div class="clipthumb">
+          <span class="playicon">&#9654;</span>
+          <span class="thumbtitle">${title}</span>
+        </div>
+        <div class="cap"><b>score ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}
+          ${displayPath ? `<br><span class="clippath">${displayPath}</span>` : ""}</div>
+        <div class="clipactions">
+          <button type="button" class="smallbtn playbtn">Putar di Galeri</button>
+          <button type="button" class="smallbtn locbtn">Buka lokasi</button>
+        </div>`;
+      clipElement.addEventListener("click", (event) => {
+        if (event.target.closest(".locbtn")) {
+          openClipsFolder(clip.display_path || "Movies/ClipTool");
+        } else {
+          openClip(clip);
+        }
+      });
+      clipElement.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openClip(clip);
+        }
+      });
+    } else {
+      clipElement.innerHTML = `<video src="/clips/${encodeURIComponent(clip.file)}" controls preload="metadata"></video>
+      <div class="cap"><b>score ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}</div>`;
+    }
     clipsContainer.appendChild(clipElement);
   });
 }
 
+function applyPlatformMode(androidMode) {
+  isAndroid = androidMode;
+  $("subtitlefield").hidden = androidMode;
+  $("subtitlelocked").hidden = !androidMode;
+  $("openfolder").hidden = !androidMode;
+}
+
 function render(state) {
+  latestState = state;
   if (state.status === "starting") history.length = 0;
   $("status").textContent = state.status;
   $("status").className = `pill ${state.status}`;
@@ -299,7 +389,8 @@ function render(state) {
   }
   drawSpark(state);
 
-  renderClips(state.clips);
+  applyPlatformMode(Boolean(state.android));
+  renderClips(state.clips, isAndroid);
 
   const entered = (state.status === "live" || state.status === "vod") &&
                   state.status !== lastStatus;
@@ -315,11 +406,12 @@ function render(state) {
   }
   if (!rectDirty && document.activeElement?.tagName !== "INPUT") {
     writeRects(state.rects);
-    if (!subtitleDraft) {
+    if (!isAndroid && !subtitleDraft) {
       $("sublang").value = state.subtitle.language || "";
       $("suby").value = Math.round(state.subtitle.y * 100);
       $("subsize").value = state.subtitle.size;
-    } else if (subtitleDraft.subtitle_language === (state.subtitle.language || null) &&
+    } else if (!isAndroid && subtitleDraft &&
+               subtitleDraft.subtitle_language === (state.subtitle.language || null) &&
                subtitleDraft.subtitle_y === state.subtitle.y &&
                subtitleDraft.subtitle_size === state.subtitle.size) {
       subtitleDraft = null;
@@ -371,6 +463,94 @@ async function post(path, body) {
   return data;
 }
 
+function populateVideoSettings(state) {
+  if (!state) return;
+  const resSelect = $("vres");
+  const presetSelect = $("vpreset");
+  resSelect.innerHTML = "";
+  presetSelect.innerHTML = "";
+  const profiles = state.video_profiles || {};
+  const presets = state.encoder_presets || {};
+  Object.entries(profiles).forEach(([key, profile]) => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = profile.label || key;
+    resSelect.appendChild(option);
+  });
+  Object.entries(presets).forEach(([key, preset]) => {
+    const option = document.createElement("option");
+    option.value = key;
+    option.textContent = preset.label || key;
+    presetSelect.appendChild(option);
+  });
+  resSelect.value = state.video_resolution || Object.keys(profiles)[0] || "";
+  presetSelect.value = state.video_preset || Object.keys(presets)[0] || "";
+  updateVideoSettingsInfo(state);
+}
+
+function updateVideoSettingsInfo(state) {
+  if (!state) return;
+  const profile = (state.video_profiles || {})[$("vres").value] || {};
+  const preset = (state.encoder_presets || {})[$("vpreset").value] || {};
+  $("vresinfo").textContent = profile.label
+    ? `${profile.label} • min. RAM ${profile.min_ram_gb} GB • Android ${profile.min_android}+`
+    : "";
+  $("vpresetinfo").textContent = preset.label
+    ? `${preset.label} • min. RAM ${preset.min_ram_gb} GB`
+    : "";
+  if ($("devicespec").dataset.loaded !== "1" && !isAndroid) {
+    $("devicespec").textContent = "Pengaturan ini berlaku untuk klip berikutnya.";
+  }
+}
+
+async function loadDeviceSpecIntoDialog() {
+  try {
+    const res = await fetch("/api/device-spec", { cache: "no-store" });
+    if (!res.ok) return;
+    const spec = await res.json();
+    $("devicespec").textContent =
+      `Perangkat: RAM ${spec.ram_gb} GB • Android ${spec.android_version} (API ${spec.sdk_int}) • ${spec.cores} core • ${spec.abi}`;
+    $("devicespec").dataset.loaded = "1";
+  } catch {
+    // /api/device-spec only exists in the Android app
+  }
+}
+
+async function openVideoSettings() {
+  populateVideoSettings(latestState);
+  if (isAndroid) {
+    await loadDeviceSpecIntoDialog();
+  }
+  $("videosettings").showModal();
+}
+
+$("settings").onclick = () => {
+  if (isAndroid && window.ClipToolAndroid && typeof window.ClipToolAndroid.openSettings === "function") {
+    window.ClipToolAndroid.openSettings();
+    return;
+  }
+  openVideoSettings();
+};
+$("savevideo").onclick = async () => {
+  try {
+    await post("/api/config", {
+      video_resolution: $("vres").value,
+      video_preset: $("vpreset").value,
+    });
+    $("videosettings").close();
+    clientError = "";
+  } catch (e) {
+    flashError(e.message);
+  }
+};
+$("cancelvideo").onclick = () => $("videosettings").close();
+$("vres").onchange = () => updateVideoSettingsInfo(latestState);
+$("vpreset").onchange = () => updateVideoSettingsInfo(latestState);
+$("videosettings").onclick = (e) => {
+  if (e.target === $("videosettings")) $("videosettings").close();
+};
+$("openfolder").onclick = () => openClipsFolder("Movies/ClipTool");
+
 $("start").onclick = async () => {
   try {
     await post("/api/start", { url: $("url").value });
@@ -382,6 +562,7 @@ $("start").onclick = async () => {
 $("stop").onclick = () => post("/api/stop").catch((e) => flashError(e.message));
 $("refresh").onclick = loadPreview;
 async function saveSubtitle() {
+  if (isAndroid) return;
   subtitleDraft = readSubtitle();
   try {
     await post("/api/config", subtitleDraft);
@@ -400,10 +581,11 @@ $("save").onclick = async () => {
     return;
   }
   rectDirty = false;
-  if (subtitleDraft) await saveSubtitle();
+  if (subtitleDraft && !isAndroid) await saveSubtitle();
 };
 $("savesub").onclick = saveSubtitle;
 $("subtogg").onclick = async () => {
+  if (isAndroid) return;
   const next = !subtitleOn;
   subtitleOn = next;
   $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
@@ -485,6 +667,18 @@ document.querySelectorAll("[data-guide]").forEach((btn) => {
 });
 // click on the backdrop (outside the dialog box) closes it
 guide.onclick = (e) => { if (e.target === guide) guide.close(); };
+
+try {
+  const shared = new URLSearchParams(window.location.search).get("share");
+  if (shared) {
+    setSharedUrl(shared);
+    if (window.history && window.history.replaceState) {
+      window.history.replaceState({}, "", window.location.pathname);
+    }
+  }
+} catch {
+  // ignore invalid share query
+}
 
 const es = new EventSource("/api/events");
 es.onmessage = (ev) => render(JSON.parse(ev.data));

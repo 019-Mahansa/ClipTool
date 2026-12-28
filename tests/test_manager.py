@@ -204,3 +204,78 @@ def test_vod_curve_updates_graph_before_finish(tmp_path):
     assert state["vod_curve"]
     assert state["rate"] == 0.4
     assert state["threshold"] >= manager.config["min_rate"]
+
+
+def test_clip_saved_hook_and_index_persist(tmp_path):
+    manager = Manager(tmp_path)
+
+    def hook(meta, path):
+        meta["content_uri"] = f"content://clips/{meta['file']}"
+        meta["display_path"] = f"Movies/ClipTool/{meta['file']}"
+
+    manager.on_clip_saved = hook
+    clip_path = tmp_path / "clips" / "ch_10.mp4"
+    manager._record_clip({"file": "ch_10.mp4", "score": 2.0}, clip_path)
+    assert manager.clips[0]["content_uri"] == "content://clips/ch_10.mp4"
+    assert manager.clips[0]["display_path"] == "Movies/ClipTool/ch_10.mp4"
+    reloaded = Manager(tmp_path)
+    assert reloaded.clips == manager.clips
+    assert (tmp_path / "clips_index.json").exists()
+
+
+def test_clip_saved_hook_failure_does_not_drop_clip(tmp_path):
+    manager = Manager(tmp_path)
+
+    def broken_hook(meta, path):
+        raise RuntimeError("boom")
+
+    manager.on_clip_saved = broken_hook
+    manager._record_clip({"file": "ch_11.mp4"}, tmp_path / "ch_11.mp4")
+    assert manager.clips[0]["file"] == "ch_11.mp4"
+    assert any("clip publish failed" in line for line in manager.logs)
+
+
+def test_env_directory_overrides(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    buffer_dir = tmp_path / "buf"
+    clips = tmp_path / "outclips"
+    monkeypatch.setenv("CLIPTOOL_DATA_DIR", str(data))
+    monkeypatch.setenv("CLIPTOOL_BUFFER_DIR", str(buffer_dir))
+    monkeypatch.setenv("CLIPTOOL_CLIPS_DIR", str(clips))
+    manager = Manager(tmp_path / "ignored")
+    assert manager.root == data
+    assert manager.buffer_dir == buffer_dir
+    assert manager.clips_dir == clips
+
+
+def test_video_resolution_and_preset_validation(tmp_path):
+    manager = Manager(tmp_path)
+    manager.save_config({"video_resolution": "540x960",
+                         "video_preset": "ultrafast"})
+    assert manager.state()["video_resolution"] == "540x960"
+    assert manager.state()["video_preset"] == "ultrafast"
+    assert manager._render_opts() == {"resolution": "540x960",
+                                      "preset": "ultrafast"}
+    reloaded = Manager(tmp_path)
+    assert reloaded.config["video_resolution"] == "540x960"
+    assert reloaded.config["video_preset"] == "ultrafast"
+    with pytest.raises(ValueError, match="unsupported video resolution"):
+        manager.save_config({"video_resolution": "4k"})
+    with pytest.raises(ValueError, match="unsupported video preset"):
+        manager.save_config({"video_preset": "slow"})
+
+
+def test_android_defaults_lock_subtitles_and_use_mobile_profile(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIPTOOL_PLATFORM", "android")
+    manager = Manager(tmp_path)
+    state = manager.state()
+    assert state["android"] is True
+    assert state["video_resolution"] == "720x1280"
+    assert state["video_preset"] == "auto_mediacodec"
+    assert state["subtitle"]["enabled"] is False
+    assert manager._subtitle_opts()["enabled"] is False
+    manager.save_config({"subtitles": True, "video_resolution": "1080x1920",
+                         "video_preset": "faster"})
+    assert manager.config["subtitles"] is False
+    assert manager.config["video_resolution"] == "1080x1920"
+    assert manager.config["video_preset"] == "faster"

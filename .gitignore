@@ -3,6 +3,13 @@ buffer/
 /channels.json
 /config.json
 clips/
+/.python-version
+/python_env/
+/pyproject.toml
+/*.pyc
+/*.pyo
+/*.pyd
+
 
 /skills
 __pycache__/

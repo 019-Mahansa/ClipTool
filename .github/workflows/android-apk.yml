@@ -1,0 +1,104 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Android APKs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Python 3.11 for Chaquopy
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform 35 and build-tools 35
+        run: |
+          sdkmanager --install "platforms;android-35" "build-tools;35.0.0" "platform-tools"
+          yes | sdkmanager --licenses >/dev/null || true
+
+      - name: Cache Gradle, Chaquopy and pip
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            ~/.cache/pip
+          key: android-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-${{ runner.os }}-
+
+      - name: Build APKs (release when keystore secrets are configured)
+        id: build
+        shell: bash
+        env:
+          CLIPTOOL_KEYSTORE_BASE64: ${{ secrets.CLIPTOOL_KEYSTORE_BASE64 }}
+          CLIPTOOL_KEYSTORE_PASSWORD: ${{ secrets.CLIPTOOL_KEYSTORE_PASSWORD }}
+          CLIPTOOL_KEY_ALIAS: ${{ secrets.CLIPTOOL_KEY_ALIAS }}
+          CLIPTOOL_KEY_PASSWORD: ${{ secrets.CLIPTOOL_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          export CLIPTOOL_BUILD_PYTHON="$(python -c 'import sys; print(sys.executable)')"
+          cd android
+          chmod +x gradlew
+          if [ -n "${CLIPTOOL_KEYSTORE_BASE64:-}" ]; then
+            if [ -z "${CLIPTOOL_KEYSTORE_PASSWORD:-}" ] || \
+               [ -z "${CLIPTOOL_KEY_ALIAS:-}" ] || \
+               [ -z "${CLIPTOOL_KEY_PASSWORD:-}" ]; then
+              echo "Incomplete release keystore secrets" >&2
+              exit 1
+            fi
+            KEYSTORE_PATH="$RUNNER_TEMP/cliptool-release.jks"
+            printf '%s' "$CLIPTOOL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+            export CLIPTOOL_KEYSTORE_PATH="$KEYSTORE_PATH"
+            BUILD_TYPE=release
+            ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
+          else
+            BUILD_TYPE=debug
+            ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+          fi
+          echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
+
+      - name: Collect APK artifacts
+        shell: bash
+        env:
+          BUILD_TYPE: ${{ steps.build.outputs.build_type }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "android/app/build/outputs/apk/arm64/${BUILD_TYPE}/app-arm64-${BUILD_TYPE}.apk" \
+            "dist/ClipTool-android-arm64-v8a.apk"
+          cp "android/app/build/outputs/apk/armv7/${BUILD_TYPE}/app-armv7-${BUILD_TYPE}.apk" \
+            "dist/ClipTool-android-armeabi-v7a.apk"
+          ls -lh dist
+
+      - name: Upload arm64-v8a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipTool-android-arm64-v8a.apk
+          path: dist/ClipTool-android-arm64-v8a.apk
+          if-no-files-found: error
+
+      - name: Upload armeabi-v7a APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ClipTool-android-armeabi-v7a.apk
+          path: dist/ClipTool-android-armeabi-v7a.apk
+          if-no-files-found: error

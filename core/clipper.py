@@ -1,19 +1,43 @@
 """Render vertical 9:16 clips: facecam on top, gameplay below."""
 from __future__ import annotations
 
-import subprocess
+import subprocess  # kept so tests/integrations can monkeypatch clipper.subprocess
 import threading
 from pathlib import Path
 
+from . import runtime
 from .subtitles import group_words, transcribe, write_ass
 
 OUT_W, OUT_H = 1080, 1920
 FACE_H = 920
 GAME_H = OUT_H - FACE_H
 
-# Encoder detection and fallback contributed by @019-Mahansa (commit 1441cdd).
+DEFAULT_RESOLUTION = "1080x1920"
+DEFAULT_PRESET = "veryfast"
+
+VIDEO_PROFILES = {
+    "540x960": {"w": 540, "h": 960, "min_ram_gb": 3, "min_android": 8,
+                "label": "540p Ringan (HP lawas)"},
+    "720x1280": {"w": 720, "h": 1280, "min_ram_gb": 4, "min_android": 9,
+                 "label": "720p Seimbang (Rekomendasi)"},
+    "1080x1920": {"w": 1080, "h": 1920, "min_ram_gb": 6, "min_android": 10,
+                  "label": "1080p Tajam (Berat)"},
+}
+
+ENCODER_PRESETS = {
+    "auto_mediacodec": {"label": "Otomatis (MediaCodec → x264)", "min_ram_gb": 3,
+                        "min_android": 7},
+    "ultrafast": {"label": "x264 Ultrafast (Paling cepat)", "min_ram_gb": 3,
+                  "min_android": 7},
+    "veryfast": {"label": "x264 Veryfast (Seimbang)", "min_ram_gb": 4,
+                 "min_android": 7},
+    "faster": {"label": "x264 Faster (Tajam & berat)", "min_ram_gb": 6,
+               "min_android": 7},
+}
+
 # H.264 encoder candidates, fastest/best first. Options depend on encoder:
 # -cq only for NVENC, -crf only for x264, -b:v for openh264.
+# h264_mediacodec is only added on Android with the auto_mediacodec preset.
 _ENCODERS: list[tuple[str, list[str]]] = [
     ("h264_nvenc", ["-c:v", "h264_nvenc", "-preset", "p5", "-rc", "vbr",
                     "-cq", "21", "-b:v", "0"]),
@@ -26,6 +50,43 @@ _probe_cache: dict[str, bool] = {}
 _probe_lock = threading.Lock()
 
 
+def profile_size(resolution: str | None = None) -> tuple[int, int]:
+    """Output dimensions for a resolution profile; invalid values use default."""
+    profile = VIDEO_PROFILES.get(resolution or "")
+    if profile is None:
+        return OUT_W, OUT_H
+    return int(profile["w"]), int(profile["h"])
+
+
+def split_heights(out_h: int) -> tuple[int, int]:
+    """Facecam/gameplay heights for a given output height (always even)."""
+    face_h = round(out_h * FACE_H / OUT_H)
+    face_h -= face_h % 2
+    if face_h <= 0:
+        face_h = 2
+    game_h = out_h - face_h
+    if game_h <= 0:
+        game_h = 2
+        face_h = max(out_h - game_h, 2)
+    if game_h % 2:
+        game_h -= 1
+    return face_h, game_h
+
+
+def _encoder_candidates(preset: str | None = None) -> list[tuple[str, list[str]]]:
+    selected = preset if preset in ENCODER_PRESETS else DEFAULT_PRESET
+    candidates: list[tuple[str, list[str]]] = []
+    if runtime.is_android() and selected == "auto_mediacodec":
+        candidates.append(("h264_mediacodec",
+                           ["-c:v", "h264_mediacodec", "-b:v", "8M"]))
+    candidates.append(_ENCODERS[0])
+    x264_preset = selected if selected in ("ultrafast", "veryfast", "faster") else "veryfast"
+    candidates.append(("libx264", ["-c:v", "libx264", "-preset", x264_preset,
+                                   "-crf", "20"]))
+    candidates.extend(_ENCODERS[2:])
+    return candidates
+
+
 def encoder_works(name: str) -> bool:
     """True if the encoder can actually be used, not just listed.
 
@@ -36,11 +97,11 @@ def encoder_works(name: str) -> bool:
         if name in _probe_cache:
             return _probe_cache[name]
     try:
-        res = subprocess.run(
+        res = runtime.run_media(
             ["ffmpeg", "-hide_banner", "-loglevel", "error",
              "-f", "lavfi", "-i", "nullsrc=s=256x256:d=0.1",
              "-c:v", name, "-f", "null", "-"],
-            capture_output=True, timeout=30)
+            timeout=30)
         ok = res.returncode == 0
     except Exception:
         ok = False
@@ -49,9 +110,10 @@ def encoder_works(name: str) -> bool:
     return ok
 
 
-def video_encoders() -> list[list[str]]:
+def video_encoders(preset: str | None = None) -> list[list[str]]:
     """Encoder arguments that work, in preference order. Empty if none."""
-    return [args for name, args in _ENCODERS if encoder_works(name)]
+    return [args for name, args in _encoder_candidates(preset)
+            if encoder_works(name)]
 
 
 def has_nvenc() -> bool:
@@ -77,18 +139,20 @@ def _clamp_rect(src_w: int, src_h: int, rect: dict,
 
 
 def build_filter(src_w: int, src_h: int, webcam: dict, gameplay: dict,
-                 extra: str = "") -> str:
+                 extra: str = "", out_w: int = OUT_W,
+                 out_h: int = OUT_H) -> str:
     fx, fy, fw, fh = _clamp_rect(src_w, src_h, webcam, (0.68, 0.03, 0.29, 0.40))
     gx, gy, gw, gh = _clamp_rect(src_w, src_h, gameplay)
+    face_h, game_h = split_heights(out_h)
     return (
         f"[0:v]setpts=PTS-STARTPTS,split=2[g][f];"
         f"[f]crop={fw}:{fh}:{fx}:{fy},"
-        f"scale={OUT_W}:{FACE_H}:force_original_aspect_ratio=increase,"
-        f"crop={OUT_W}:{FACE_H},setsar=1[face];"
+        f"scale={out_w}:{face_h}:force_original_aspect_ratio=increase,"
+        f"crop={out_w}:{face_h},setsar=1[face];"
         f"[g]crop={gw}:{gh}:{gx}:{gy},"
-        f"scale={OUT_W}:{GAME_H}:force_original_aspect_ratio=increase,"
-        f"crop={OUT_W}:{GAME_H},setsar=1[game];"
-        f"[face][game]vstack=inputs=2,pad={OUT_W}:{OUT_H}:0:0:black{extra}[v]"
+        f"scale={out_w}:{game_h}:force_original_aspect_ratio=increase,"
+        f"crop={out_w}:{game_h},setsar=1[game];"
+        f"[face][game]vstack=inputs=2,pad={out_w}:{out_h}:0:0:black{extra}[v]"
     )
 
 
@@ -103,11 +167,11 @@ def pick_segments(
 
 
 def _first_pts(path: Path, stream: str) -> float | None:
-    out = subprocess.run(
+    out = runtime.run_media(
         ["ffprobe", "-v", "error", "-select_streams", stream,
          "-show_entries", "packet=pts_time", "-of", "csv=p=0",
          "-read_intervals", "%+#1", str(path)],
-        capture_output=True, text=True).stdout.strip()
+        timeout=60).stdout.strip()
     try:
         return float(out.split(",")[0])
     except (ValueError, IndexError):
@@ -115,10 +179,10 @@ def _first_pts(path: Path, stream: str) -> float | None:
 
 
 def _has_audio(path: Path) -> bool:
-    out = subprocess.run(
+    out = runtime.run_media(
         ["ffprobe", "-v", "error", "-select_streams", "a",
          "-show_entries", "stream=index", "-of", "csv=p=0", str(path)],
-        capture_output=True, text=True).stdout.strip()
+        timeout=60).stdout.strip()
     return bool(out)
 
 
@@ -142,11 +206,11 @@ def _audio_chain(first_segment: Path) -> str:
 
 
 def _probe_size(segments: list[str], workdir: Path) -> tuple[int, int]:
-    out = subprocess.run(
+    out = runtime.run_media(
         ["ffprobe", "-v", "error", "-select_streams", "v:0",
          "-show_entries", "stream=width,height", "-of", "csv=p=0",
          str(workdir / segments[0])],
-        capture_output=True, text=True).stdout.strip()
+        timeout=60).stdout.strip()
     try:
         w, h = (int(v) for v in out.split(",")[:2])
         return w, h
@@ -155,7 +219,8 @@ def _probe_size(segments: list[str], workdir: Path) -> tuple[int, int]:
 
 
 def _burn_subtitles(list_file: Path, workdir: Path, out_stem: str,
-                    opts: dict, audio_filter: str, log) -> str:
+                    opts: dict, audio_filter: str, log,
+                    out_w: int = OUT_W, out_h: int = OUT_H) -> str:
     wav = workdir / f"sub_{out_stem}.wav"
     ass_name = f"sub_{out_stem}.ass"
     try:
@@ -165,14 +230,16 @@ def _burn_subtitles(list_file: Path, workdir: Path, out_stem: str,
         if audio_filter:
             cmd += ["-af", audio_filter]
         cmd.append(str(wav))
-        subprocess.run(cmd, check=True, capture_output=True)
+        res = runtime.run_media(cmd)
+        if res.returncode != 0:
+            raise RuntimeError((res.stderr or "").strip()[-300:] or "ffmpeg failed")
         words = transcribe(wav, opts.get("model", "small"), opts.get("language"))
         chunks = group_words(words)
         if not chunks:
             return ""
-        write_ass(chunks, workdir / ass_name,
-                  font_size=int(opts.get("size", 76)),
-                  pos_y=float(opts.get("y", 0.51)))
+        font_size = max(10, round(int(opts.get("size", 76)) * out_h / OUT_H))
+        write_ass(chunks, workdir / ass_name, width=out_w, height=out_h,
+                  font_size=font_size, pos_y=float(opts.get("y", 0.51)))
         log(f"subtitle: {len(chunks)} lines")
         return f",ass={ass_name}"
     except Exception as exc:
@@ -184,7 +251,17 @@ def _burn_subtitles(list_file: Path, workdir: Path, out_stem: str,
 
 def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
            log=print, subtitle_opts: dict | None = None,
-           max_duration: float | None = None) -> Path:
+           max_duration: float | None = None,
+           render_opts: dict | None = None) -> Path:
+    out_path = Path(out_path)
+    workdir = Path(workdir)
+    resolution = None
+    preset = None
+    if render_opts:
+        resolution = render_opts.get("resolution") or render_opts.get("video_resolution")
+        preset = render_opts.get("preset") or render_opts.get("video_preset")
+    out_w, out_h = profile_size(resolution)
+
     stem = out_path.stem
     list_file = workdir / f"concat_{stem}.txt"
     list_file.write_text(
@@ -197,10 +274,12 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
 
     extra = ""
     if has_audio and subtitle_opts and subtitle_opts.get("enabled"):
-        extra = _burn_subtitles(list_file, workdir, stem, subtitle_opts, audio_filter, log)
+        extra = _burn_subtitles(list_file, workdir, stem, subtitle_opts,
+                                audio_filter, log, out_w, out_h)
 
     video_filter = build_filter(src_w, src_h, rects.get("webcam", {}),
-                                rects.get("gameplay", {}), extra)
+                                rects.get("gameplay", {}), extra,
+                                out_w=out_w, out_h=out_h)
     filters = [video_filter]
     if has_audio:
         filters.append(f"[0:a]{audio_filter}[a]")
@@ -213,7 +292,10 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
     if max_duration:
         base += ["-t", f"{max_duration:g}"]
 
-    encoders = video_encoders()
+    if render_opts is None:
+        encoders = video_encoders()
+    else:
+        encoders = video_encoders(preset)
     if not encoders:
         list_file.unlink(missing_ok=True)
         (workdir / f"sub_{stem}.ass").unlink(missing_ok=True)
@@ -223,7 +305,7 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
     for enc in encoders:
         cmd = [*base, *enc, "-movflags", "+faststart", str(out_path)]
         log("render: " + " ".join(cmd))
-        res = subprocess.run(cmd, capture_output=True, text=True, cwd=workdir)
+        res = runtime.run_media(cmd, cwd=workdir)
         if res.returncode == 0:
             break
         last_error = (res.stderr or "").strip()[-800:]

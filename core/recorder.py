@@ -7,16 +7,12 @@ import sys
 import time
 from pathlib import Path
 
+from . import runtime
+
 YTDLP = [sys.executable, "-m", "yt_dlp"]
 
 
-def resolve(url: str) -> dict:
-    res = subprocess.run(
-        [*YTDLP, "-J", "--no-warnings", "--no-playlist", url],
-        capture_output=True, text=True, timeout=120)
-    if res.returncode != 0:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "yt-dlp failed")
-    info = json.loads(res.stdout)
+def _resolve_payload(info: dict) -> dict:
     return {
         "id": info.get("id", ""),
         "title": info.get("title", ""),
@@ -28,7 +24,50 @@ def resolve(url: str) -> dict:
     }
 
 
+def _extract_info_inprocess(url: str, opts: dict) -> dict:
+    try:
+        import yt_dlp
+    except Exception as exc:  # pragma: no cover - only when yt-dlp is missing
+        raise RuntimeError(f"yt-dlp is not available: {exc}") from exc
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        raise RuntimeError(str(exc)[-500:] or "yt-dlp failed") from exc
+    if not isinstance(info, dict):
+        raise RuntimeError("yt-dlp failed")
+    return info
+
+
+def resolve(url: str) -> dict:
+    if runtime.use_inprocess_ytdlp():
+        info = _extract_info_inprocess(
+            url, {"quiet": True, "no_warnings": True, "noplaylist": True})
+        return _resolve_payload(info)
+    res = subprocess.run(
+        [*YTDLP, "-J", "--no-warnings", "--no-playlist", url],
+        capture_output=True, text=True, timeout=120)
+    if res.returncode != 0:
+        raise RuntimeError((res.stderr or "").strip()[-500:] or "yt-dlp failed")
+    info = json.loads(res.stdout)
+    return _resolve_payload(info)
+
+
 def _stream_urls(url: str) -> list[str]:
+    if runtime.use_inprocess_ytdlp():
+        info = _extract_info_inprocess(
+            url, {"quiet": True, "no_warnings": True, "noplaylist": True,
+                  "format": "bv*+ba/b"})
+        urls: list[str] = []
+        for item in info.get("requested_formats") or []:
+            if isinstance(item, dict) and item.get("url"):
+                urls.append(str(item["url"]).strip())
+        if not urls and info.get("url"):
+            urls.append(str(info["url"]).strip())
+        urls = [u for u in urls if u]
+        if not urls:
+            raise RuntimeError("empty stream URL")
+        return urls[:2]
     res = subprocess.run(
         [*YTDLP, "-g", "--no-warnings", "--no-playlist",
          "-f", "bv*+ba/b", url],
@@ -41,8 +80,23 @@ def _stream_urls(url: str) -> list[str]:
     return urls[:2]
 
 
+def _section_path(out: Path) -> Path | None:
+    if out.exists():
+        return out
+    candidates = [p for p in out.parent.glob(out.stem + ".*")
+                  if p.is_file() and not p.name.endswith(".part")]
+    return candidates[0] if candidates else None
+
+
 def download_section(url: str, start: float, end: float, out: Path) -> Path:
     """Download only the [start, end] part of a replay (video seconds)."""
+    if runtime.is_android():
+        # Inside the APK there is no standalone `ffmpeg` executable that
+        # yt-dlp could spawn, so resolve the stream URLs with yt-dlp and do the
+        # section download/encode through FFmpegKit via runtime.run_media.
+        return _download_section_android(url, start, end, out)
+    if runtime.use_inprocess_ytdlp():
+        return _download_section_inprocess(url, start, end, out)
     res = subprocess.run(
         [*YTDLP, "--no-warnings", "--no-playlist",
          "--download-sections", f"*{start:g}-{end:g}",
@@ -50,18 +104,106 @@ def download_section(url: str, start: float, end: float, out: Path) -> Path:
          "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
          "-o", str(out), url],
         capture_output=True, text=True, timeout=600)
-    path = out if out.exists() else next(
-        (p for p in out.parent.glob(out.stem + ".*") if p.is_file()), None)
+    path = _section_path(out)
     if res.returncode != 0 or path is None:
         raise RuntimeError((res.stderr or "").strip()[-500:] or "failed to download video section")
+    return path
+
+
+def _download_section_inprocess(url: str, start: float, end: float,
+                                out: Path) -> Path:
+    try:
+        import yt_dlp
+    except Exception as exc:  # pragma: no cover - only when yt-dlp is missing
+        raise RuntimeError(f"yt-dlp is not available: {exc}") from exc
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+        "outtmpl": str(out),
+        "merge_output_format": "mp4",
+        "force_keyframes_at_cuts": True,
+    }
+    try:
+        from yt_dlp.utils import download_range_func
+        opts["download_ranges"] = download_range_func(None, [(start, end)])
+    except Exception:  # pragma: no cover - old yt-dlp without range helper
+        pass
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            ydl.download([url])
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to download video section: {str(exc)[-500:]}") from exc
+    path = _section_path(out)
+    if path is None:
+        raise RuntimeError("failed to download video section")
+    return path
+
+
+def _download_section_android(url: str, start: float, end: float,
+                              out: Path) -> Path:
+    """Android path: resolve formats with yt-dlp, cut with FFmpegKit."""
+    try:
+        import yt_dlp
+    except Exception as exc:  # pragma: no cover - only when yt-dlp is missing
+        raise RuntimeError(f"yt-dlp is not available: {exc}") from exc
+    opts = {
+        "quiet": True,
+        "no_warnings": True,
+        "noplaylist": True,
+        "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+    }
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to resolve replay stream: {str(exc)[-500:]}") from exc
+    if not isinstance(info, dict):
+        raise RuntimeError("failed to resolve replay stream")
+
+    formats = info.get("requested_formats") or [info]
+    formats = [fmt for fmt in formats if isinstance(fmt, dict)]
+    if not formats or any(not fmt.get("url") for fmt in formats):
+        raise RuntimeError("empty replay stream URL")
+
+    start = max(float(start), 0.0)
+    duration = max(float(end) - start, 0.1)
+    fallback_headers = info.get("http_headers") or {}
+    cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "warning", "-nostdin"]
+    for fmt in formats:
+        headers = fmt.get("http_headers") or fallback_headers
+        if isinstance(headers, dict) and headers:
+            header_text = "".join(
+                f"{key}: {value}\r\n" for key, value in headers.items())
+            cmd += ["-headers", header_text]
+        cmd += ["-ss", f"{start:.3f}", "-t", f"{duration:.3f}",
+                "-i", str(fmt["url"])]
+    if len(formats) > 1:
+        cmd += ["-map", "0:v:0", "-map", "1:a:0"]
+    cmd += ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "23",
+            "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart",
+            str(out)]
+    try:
+        res = runtime.run_media(cmd, timeout=600)
+    except Exception as exc:
+        raise RuntimeError(
+            f"failed to download video section: {str(exc)[-500:]}") from exc
+    path = _section_path(out)
+    if res.returncode != 0 or path is None:
+        detail = (res.stderr or res.stdout or "").strip()[-500:]
+        raise RuntimeError(detail or "failed to download video section")
     return path
 
 
 class Recorder:
     def __init__(self):
         self.outdir: Path | None = None
-        self.proc: subprocess.Popen | None = None
+        self.proc = None
         self.started_wall: float = 0.0
+        self.log = None
 
     def start(self, url: str, outdir: Path) -> None:
         self.outdir = outdir
@@ -79,17 +221,22 @@ class Recorder:
                 "-segment_list_type", "csv", "seg_%06d.ts"]
         self.log = open(outdir / "ffmpeg.log", "w", encoding="utf-8")
         self.started_wall = time.time()
-        self.proc = subprocess.Popen(cmd, cwd=outdir, stdout=self.log, stderr=self.log)
+        self.proc = runtime.start_media_process(
+            cmd, cwd=outdir, log_path=outdir / "ffmpeg.log", log_file=self.log)
 
     def stop(self) -> None:
         if self.proc and self.proc.poll() is None:
             self.proc.terminate()
             try:
                 self.proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
+            except Exception:
                 self.proc.kill()
         if getattr(self, "log", None):
-            self.log.close()
+            try:
+                self.log.close()
+            except Exception:
+                pass
+            self.log = None
 
     def alive(self) -> bool:
         return self.proc is not None and self.proc.poll() is None

@@ -2,15 +2,20 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import shutil
 import statistics
 import threading
 import time
 from collections import deque
 from pathlib import Path
+from typing import Any, Callable
 
+from . import runtime
 from .chat import ChatWatcher, download_chat, read_offsets
-from .clipper import pick_segments, render
+from .clipper import (DEFAULT_PRESET, DEFAULT_RESOLUTION, ENCODER_PRESETS,
+                      VIDEO_PROFILES, pick_segments, render)
 from .detector import SpikeDetector, find_spikes
 from .recorder import Recorder, download_section, resolve
 
@@ -20,8 +25,21 @@ DEFAULT_CONFIG = {"pre": 20, "post": 30, "cooldown": 60, "window": 10,
                   "baseline_window": 300, "k": 3, "min_rate": 8,
                   "max_clip": 50, "subtitles": True,
                   "subtitle_model": "small", "subtitle_language": None,
-                  "subtitle_y": 0.51, "subtitle_size": 76}
+                  "subtitle_y": 0.51, "subtitle_size": 76,
+                  "video_resolution": DEFAULT_RESOLUTION,
+                  "video_preset": DEFAULT_PRESET}
 SUBTITLE_LANGUAGES = {"en", "zh", "id", "ja", "ar"}
+
+
+def _default_config() -> dict:
+    config = dict(DEFAULT_CONFIG)
+    if runtime.is_android():
+        config.update({
+            "video_resolution": "720x1280",
+            "video_preset": "auto_mediacodec",
+            "subtitles": False,
+        })
+    return config
 
 
 def _fmt_time(seconds: float) -> str:
@@ -44,12 +62,24 @@ def _rate_curve(offsets: list[float], points: int = 180) -> list[float]:
 
 class Manager:
     def __init__(self, root: Path):
-        self.root = Path(root)
-        self.clips_dir = self.root / "clips"
-        self.buffer_dir = self.root / "buffer"
+        env_data = os.environ.get("CLIPTOOL_DATA_DIR")
+        self.root = Path(env_data) if env_data else Path(root)
+        env_buffer = os.environ.get("CLIPTOOL_BUFFER_DIR")
+        env_clips = os.environ.get("CLIPTOOL_CLIPS_DIR")
+        self.clips_dir = Path(env_clips) if env_clips else self.root / "clips"
+        self.buffer_dir = Path(env_buffer) if env_buffer else self.root / "buffer"
         self.channels_path = self.root / "channels.json"
+        self.clips_index_path = self.root / "clips_index.json"
         loaded = self._load_json(self.root / "config.json", {})
-        self.config = {**DEFAULT_CONFIG, **(loaded if isinstance(loaded, dict) else {})}
+        self.config = {**_default_config(), **(loaded if isinstance(loaded, dict) else {})}
+        if self.config.get("video_resolution") not in VIDEO_PROFILES:
+            self.config["video_resolution"] = (
+                "720x1280" if runtime.is_android() else DEFAULT_RESOLUTION)
+        if self.config.get("video_preset") not in ENCODER_PRESETS:
+            self.config["video_preset"] = (
+                "auto_mediacodec" if runtime.is_android() else DEFAULT_PRESET)
+        if runtime.is_android():
+            self.config["subtitles"] = False
         self.status = "idle"
         self.error: str | None = None
         self.url = ""
@@ -64,7 +94,7 @@ class Manager:
                                          ("window", "baseline_window", "k", "min_rate", "cooldown")})
         self.recorder = Recorder()
         self.chat: ChatWatcher | None = None
-        self.clips: list[dict] = []
+        self.clips: list[dict] = self._load_clips_index()
         self.logs: deque[str] = deque(maxlen=200)
         self.clips_scheduled = 0
         self._stop = threading.Event()
@@ -74,6 +104,7 @@ class Manager:
         self._chat_restarts = 0
         self._chat_last_problem: str | None = None
         self._chat_since: float | None = None
+        self.on_clip_saved: Callable[[dict, Path], Any] | None = None
 
     # ---- state ----
 
@@ -99,9 +130,43 @@ class Manager:
                          "language": self.config.get("subtitle_language"),
                          "y": self.config.get("subtitle_y", 0.51),
                          "size": self.config.get("subtitle_size", 76)},
+            "android": runtime.is_android(),
+            "video_resolution": self.config.get("video_resolution", DEFAULT_RESOLUTION),
+            "video_preset": self.config.get("video_preset", DEFAULT_PRESET),
+            "video_profiles": VIDEO_PROFILES,
+            "encoder_presets": ENCODER_PRESETS,
             "vod_curve": self.vod_curve if self.status in ("vod", "done") else [],
             **snap,
         }
+
+    def _load_clips_index(self) -> list[dict]:
+        data = self._load_json(self.clips_index_path, [])
+        if isinstance(data, list):
+            return [entry for entry in data if isinstance(entry, dict)]
+        return []
+
+    def _save_clips_index(self) -> None:
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            temp_path = self.clips_index_path.with_name("clips_index.json.tmp")
+            temp_path.write_text(json.dumps(self.clips[-100:], indent=2),
+                                 encoding="utf-8")
+            temp_path.replace(self.clips_index_path)
+        except OSError as exc:
+            self.log(f"clip index save failed: {exc}")
+
+    def _record_clip(self, meta: dict, path: Path) -> None:
+        if self.on_clip_saved is not None:
+            try:
+                self.on_clip_saved(meta, path)
+            except Exception as exc:
+                self.log(f"clip publish failed: {exc}")
+        try:
+            runtime.notify_clip_saved(meta, path)
+        except Exception as exc:
+            self.log(f"clip callback failed: {exc}")
+        self.clips.append(meta)
+        self._save_clips_index()
 
     def log(self, msg: str) -> None:
         self.logs.append(f"{time.strftime('%H:%M:%S')} {msg}")
@@ -152,6 +217,16 @@ class Manager:
     def save_config(self, patch: dict) -> None:
         if "subtitles" in patch:
             self.config["subtitles"] = bool(patch["subtitles"])
+        if "video_resolution" in patch:
+            resolution = patch["video_resolution"]
+            if not isinstance(resolution, str) or resolution not in VIDEO_PROFILES:
+                raise ValueError("unsupported video resolution")
+            self.config["video_resolution"] = resolution
+        if "video_preset" in patch:
+            preset = patch["video_preset"]
+            if not isinstance(preset, str) or preset not in ENCODER_PRESETS:
+                raise ValueError("unsupported video preset")
+            self.config["video_preset"] = preset
         if "subtitle_language" in patch:
             language = patch["subtitle_language"]
             if language is not None and (
@@ -163,11 +238,17 @@ class Manager:
             self.config["subtitle_y"] = min(max(float(patch["subtitle_y"]), 0.0), 1.0)
         if "subtitle_size" in patch:
             self.config["subtitle_size"] = min(max(int(patch["subtitle_size"]), 20), 200)
+        if runtime.is_android():
+            self.config["subtitles"] = False
         self.config.pop("subtitle_x", None)
+        self.root.mkdir(parents=True, exist_ok=True)
         (self.root / "config.json").write_text(
             json.dumps(self.config, indent=2), encoding="utf-8")
         self.log(f"subtitle: {'on' if self.config.get('subtitles', True) else 'off'} "
                  f"y {self.config.get('subtitle_y')} size {self.config.get('subtitle_size')}")
+        if "video_resolution" in patch or "video_preset" in patch:
+            self.log(f"video: {self.config.get('video_resolution')} "
+                     f"{self.config.get('video_preset')}")
 
     @staticmethod
     def _load_json(path: Path, default):
@@ -177,6 +258,15 @@ class Manager:
             return default
 
     # ---- lifecycle ----
+
+    def _clear_chat_artifacts(self) -> None:
+        for old in self.buffer_dir.glob("chat.live_chat.json*"):
+            old.unlink(missing_ok=True)
+        for old in self.buffer_dir.glob(".chat-*"):
+            if old.is_dir():
+                shutil.rmtree(old, ignore_errors=True)
+            else:
+                old.unlink(missing_ok=True)
 
     def start(self, url: str) -> dict:
         if self.status in ("starting", "live", "vod"):
@@ -227,8 +317,7 @@ class Manager:
             self.clips_dir.mkdir(parents=True, exist_ok=True)
             for old in self.buffer_dir.glob("seg_*.ts"):
                 old.unlink(missing_ok=True)
-            for old in self.buffer_dir.glob("chat.live_chat.json*"):
-                old.unlink(missing_ok=True)
+            self._clear_chat_artifacts()
 
             if stop_event.is_set() or self._job != job:
                 return
@@ -286,8 +375,7 @@ class Manager:
         self.clips_dir.mkdir(parents=True, exist_ok=True)
         for old in self.buffer_dir.glob("sec_*.mp4"):
             old.unlink(missing_ok=True)
-        for old in self.buffer_dir.glob("chat.live_chat.json*"):
-            old.unlink(missing_ok=True)
+        self._clear_chat_artifacts()
         url = self.url
         video_id = re.sub(r"[^A-Za-z0-9_-]+", "_", info.get("id", ""))[:40]
 
@@ -351,16 +439,18 @@ class Manager:
                 [section.name], output_path, self.rects_for(self.channel), self.buffer_dir,
                 self.log, self._subtitle_opts(),
                 max_duration=clip_end - clip_start,
+                render_opts=self._render_opts(),
             )
             score = (message_rate / baseline_rate if baseline_rate > 0
                      else message_rate / self.config["min_rate"])
-            self.clips.append({
+            clip_meta = {
                 "file": output_path.name,
                 "score": round(score, 2),
                 "rate": round(message_rate, 1),
                 "at": f"video {_fmt_time(video_second)}",
                 "title": self.title,
-            })
+            }
+            self._record_clip(clip_meta, output_path)
             self.log(f"clip saved: {output_path.name}")
         except Exception as exc:
             self.log(f"clip failed: {exc}")
@@ -370,11 +460,17 @@ class Manager:
 
     def _subtitle_opts(self) -> dict:
         return {
-            "enabled": bool(self.config.get("subtitles", True)),
+            "enabled": bool(self.config.get("subtitles", True)) and not runtime.is_android(),
             "model": self.config.get("subtitle_model", "small"),
             "language": self.config.get("subtitle_language"),
             "y": self.config.get("subtitle_y", 0.51),
             "size": self.config.get("subtitle_size", 76),
+        }
+
+    def _render_opts(self) -> dict:
+        return {
+            "resolution": self.config.get("video_resolution", DEFAULT_RESOLUTION),
+            "preset": self.config.get("video_preset", DEFAULT_PRESET),
         }
 
     def stop(self) -> dict:
@@ -417,8 +513,7 @@ class Manager:
             self.chat.stop()
             if self.chat.is_alive():
                 self.chat.join(timeout=5)
-        for old in self.buffer_dir.glob("chat.live_chat.json*"):
-            old.unlink(missing_ok=True)
+        self._clear_chat_artifacts()
         self.chat = ChatWatcher(self.url, self.buffer_dir, self._on_chat, self._stop)
         self.chat.messages_seen = seen
         self._chat_since = time.time()
@@ -507,11 +602,12 @@ class Manager:
                     segment_names, output_path, self.rects_for(channel),
                     self.buffer_dir, self.log, self._subtitle_opts(),
                     max_duration=self.config["max_clip"],
+                    render_opts=self._render_opts(),
                 )
 
             score = (message_rate / baseline_rate if baseline_rate > 0
                      else message_rate / self.config["min_rate"])
-            self.clips.append({
+            clip_meta = {
                 "file": output_path.name,
                 "score": round(score, 2),
                 "rate": round(message_rate, 1),
@@ -519,7 +615,8 @@ class Manager:
                     "%Y-%m-%d %H:%M:%S", time.localtime(spike_time)
                 ),
                 "title": self.title,
-            })
+            }
+            self._record_clip(clip_meta, output_path)
             self.log(
                 f"clip saved: {output_path.name} ({len(segment_names)} segments)"
             )

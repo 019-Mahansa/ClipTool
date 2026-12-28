@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="cliptool_bg">#0D0F12</color>
+    <color name="cliptool_card">#15181D</color>
+    <color name="cliptool_line">#242A32</color>
+    <color name="cliptool_text">#E6E9EE</color>
+    <color name="cliptool_dim">#8B94A3</color>
+    <color name="cliptool_accent">#6EE7A8</color>
+    <color name="cliptool_danger">#FF6B6B</color>
+    <color name="cliptool_warn">#FFC857</color>
+</resources>

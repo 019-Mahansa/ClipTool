@@ -4,8 +4,10 @@ from __future__ import annotations
 import threading
 import wave
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import numpy as np
+if TYPE_CHECKING:  # pragma: no cover - only for type checkers, never imported at runtime
+    import numpy as np
 
 _models: dict[tuple[str, str], object] = {}
 _model_lock = threading.Lock()
@@ -43,6 +45,8 @@ def _load_wav(path: Path) -> np.ndarray:
     This way faster-whisper does not decode through PyAV, so the `av` version no
     longer affects transcription timing (the cause of subtitle/audio drift).
     """
+    import numpy as np
+
     with wave.open(str(path), "rb") as w:
         if w.getsampwidth() != 2:
             raise ValueError(f"WAV harus 16-bit, dapat {w.getsampwidth() * 8}-bit")

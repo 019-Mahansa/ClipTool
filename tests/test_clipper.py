@@ -185,3 +185,67 @@ def test_audio_chain_trims_early_audio(monkeypatch):
                         lambda path, stream: 10.5 if stream == "v:0" else 10.0)
     chain = clipper._audio_chain(Path("seg.ts"))
     assert chain.startswith("atrim=start=0.500")
+
+
+@pytest.mark.parametrize("resolution,width,height", [
+    ("540x960", 540, 960),
+    ("720x1280", 720, 1280),
+    ("1080x1920", 1080, 1920),
+])
+def test_build_filter_supports_video_profiles(resolution, width, height):
+    profile = clipper.VIDEO_PROFILES[resolution]
+    assert (profile["w"], profile["h"]) == (width, height)
+    face_h, game_h = clipper.split_heights(height)
+    assert face_h % 2 == 0 and game_h % 2 == 0
+    assert face_h + game_h == height
+    f = clipper.build_filter(1920, 1080, WEBCAM, GAMEPLAY,
+                             out_w=width, out_h=height)
+    assert f"scale={width}:{face_h}:force_original_aspect_ratio=increase" in f
+    assert f"scale={width}:{game_h}:force_original_aspect_ratio=increase" in f
+    assert f"pad={width}:{height}:0:0:black" in f
+
+
+def test_video_profiles_have_minimum_specs():
+    for profile in clipper.VIDEO_PROFILES.values():
+        assert profile["min_ram_gb"] >= 3
+        assert profile["min_android"] >= 8
+        assert profile["label"]
+    for preset in clipper.ENCODER_PRESETS.values():
+        assert preset["min_ram_gb"] >= 3
+        assert preset["label"]
+
+
+def test_android_auto_preset_adds_mediacodec_candidate(monkeypatch):
+    monkeypatch.setenv("CLIPTOOL_PLATFORM", "android")
+    names = [name for name, _ in clipper._encoder_candidates("auto_mediacodec")]
+    assert names[0] == "h264_mediacodec"
+    assert "libx264" in names
+    names = [name for name, _ in clipper._encoder_candidates("ultrafast")]
+    assert "h264_mediacodec" not in names
+    x264 = dict(clipper._encoder_candidates("ultrafast"))["libx264"]
+    assert "ultrafast" in x264
+
+
+def test_render_uses_resolution_and_preset_render_opts(tmp_path, monkeypatch):
+    (tmp_path / "seg_000000.ts").write_bytes(b"")
+    calls = []
+
+    class Result:
+        returncode = 0
+        stdout = "1920,1080"
+        stderr = ""
+
+    def fake_run(cmd, **kwargs):
+        calls.append(cmd)
+        return Result()
+
+    monkeypatch.setattr(clipper.subprocess, "run", fake_run)
+    monkeypatch.setattr(clipper, "video_encoders", lambda preset=None: [
+        ["-c:v", "libx264", "-preset", preset or "veryfast"]])
+    clipper.render(["seg_000000.ts"], tmp_path / "out.mp4", {}, tmp_path,
+                   subtitle_opts={"enabled": False},
+                   render_opts={"resolution": "720x1280", "preset": "ultrafast"})
+    cmd = calls[-1]
+    filter_complex = cmd[cmd.index("-filter_complex") + 1]
+    assert "pad=720:1280:0:0:black" in filter_complex
+    assert "ultrafast" in cmd
