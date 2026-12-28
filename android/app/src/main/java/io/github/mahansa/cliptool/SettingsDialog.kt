@@ -23,7 +23,7 @@ import org.json.JSONObject
  */
 object SettingsDialog {
 
-    fun show(activity: Activity, bridge: PythonBridge) {
+    fun show(activity: Activity, bridge: PythonBridge, language: String = "en") {
         val device = DeviceSpecHelper.deviceSpec(activity)
         var currentResolution = "720x1280"
         var currentPreset = "auto_mediacodec"
@@ -42,32 +42,56 @@ object SettingsDialog {
 
         val view = LayoutInflater.from(activity).inflate(R.layout.dialog_settings, null)
         val deviceSpecText = view.findViewById<TextView>(R.id.device_spec)
+        val resolutionLabel = view.findViewById<TextView>(R.id.resolution_label)
+        val presetLabel = view.findViewById<TextView>(R.id.preset_label)
+        val subtitleNote = view.findViewById<TextView>(R.id.subtitle_android_note)
+        val ytdlpHeading = view.findViewById<TextView>(R.id.ytdlp_heading)
         val resSpinner = view.findViewById<Spinner>(R.id.res_spinner)
         val resStatus = view.findViewById<TextView>(R.id.res_status)
-        val resHint = view.findViewById<TextView>(R.id.res_hint)
         val presetSpinner = view.findViewById<Spinner>(R.id.preset_spinner)
         val presetStatus = view.findViewById<TextView>(R.id.preset_status)
-        val presetHint = view.findViewById<TextView>(R.id.preset_hint)
+        val sysreqLink = view.findViewById<TextView>(R.id.sysreq_link)
+        val saveSettingsButton = view.findViewById<Button>(R.id.save_settings)
         val ytdlpVersionText = view.findViewById<TextView>(R.id.ytdlp_version)
         val ytdlpStatusText = view.findViewById<TextView>(R.id.ytdlp_status)
         val updateButton = view.findViewById<Button>(R.id.update_ytdlp)
         val resetButton = view.findViewById<Button>(R.id.reset_ytdlp)
 
-        deviceSpecText.text = "Spek HP Anda: ${DeviceSpecHelper.specShortText(device)}"
+        fun text(key: String) = UiStrings.text(key, language)
+
+        resolutionLabel.text = text("resolution_label")
+        presetLabel.text = text("preset_label")
+        subtitleNote.text = text("subtitle_android_note")
+        ytdlpHeading.text = text("ytdlp_heading")
+        resetButton.text = text("ytdlp_reset")
+        saveSettingsButton.text = text("save")
+        sysreqLink.text = text("system_requirements_link")
+        sysreqLink.paintFlags = sysreqLink.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+        sysreqLink.setOnClickListener {
+            AlertDialog.Builder(activity)
+                .setTitle(text("system_requirements_title"))
+                .setMessage(DeviceSpecHelper.systemRequirementsText(language))
+                .setPositiveButton(text("close"), null)
+                .show()
+        }
+
+        deviceSpecText.text = String.format(
+            text("device_specs"), DeviceSpecHelper.specShortText(device, language),
+        )
 
         val profiles = DeviceSpecHelper.VIDEO_PROFILES
         val presets = DeviceSpecHelper.ENCODER_PRESETS
         val resAdapter = ArrayAdapter(
             activity,
             android.R.layout.simple_spinner_item,
-            profiles.map { it.label },
+            profiles.map { UiStrings.profileLabel(it, language) },
         ).apply {
             setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
         val presetAdapter = ArrayAdapter(
             activity,
             android.R.layout.simple_spinner_item,
-            presets.map { it.label },
+            presets.map { UiStrings.presetLabel(it, language) },
         ).apply {
             setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
         }
@@ -88,10 +112,8 @@ object SettingsDialog {
             val preset = presets[presetSpinner.selectedItemPosition.coerceIn(presets.indices)]
             val resFit = DeviceSpecHelper.fitStatus(device, profile)
             val presetFit = DeviceSpecHelper.fitStatus(device, preset)
-            renderBadge(resStatus, resFit)
-            renderBadge(presetStatus, presetFit)
-            resHint.text = DeviceSpecHelper.minSpecText(profile)
-            presetHint.text = DeviceSpecHelper.minSpecText(preset)
+            renderBadge(resStatus, resFit, language)
+            renderBadge(presetStatus, presetFit, language)
         }
 
         fun selectSpinner(spinner: Spinner, index: Int) {
@@ -109,12 +131,12 @@ object SettingsDialog {
             val newProfile = profiles[newResIndex]
             val newPreset = presets[newPresetIndex]
             AlertDialog.Builder(activity)
-                .setTitle("Peringatan Spesifikasi")
+                .setTitle(text("warning_title"))
                 .setMessage(
-                    DeviceSpecHelper.warningMessage(device, newProfile.key, newPreset.key)
+                    DeviceSpecHelper.warningMessage(device, newProfile.key, newPreset.key, language)
                 )
-                .setNegativeButton("Batal") { _, _ -> onCancelled() }
-                .setPositiveButton("Saya mengerti, gunakan pilihan ini") { _, _ ->
+                .setNegativeButton(text("cancel")) { _, _ -> onCancelled() }
+                .setPositiveButton(text("warning_confirm")) { _, _ ->
                     onConfirmed()
                 }
                 .setOnCancelListener { onCancelled() }
@@ -189,33 +211,31 @@ object SettingsDialog {
 
         val mainHandler = Handler(Looper.getMainLooper())
         val dialog = AlertDialog.Builder(activity)
-            .setTitle("Pengaturan Video")
+            .setTitle(text("settings_title"))
             .setView(view)
-            .setPositiveButton("Simpan", null)
-            .setNegativeButton("Batal", null)
+            .setNegativeButton(text("cancel"), null)
             .create()
 
         dialog.setOnShowListener {
             suppressSelection = false
             refreshBadges()
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            saveSettingsButton.setOnClickListener {
                 val newResolution = profiles[acceptedResIndex].key
                 val newPreset = presets[acceptedPresetIndex].key
                 val payload = JSONObject()
                     .put("video_resolution", newResolution)
                     .put("video_preset", newPreset)
                     .toString()
-                val positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                positive.isEnabled = false
+                saveSettingsButton.isEnabled = false
                 Thread {
                     val raw = try {
                         bridge.saveConfig(payload)
                     } catch (t: Throwable) {
-                        JSONObject().put("ok", false).put("error", t.message ?: "gagal menyimpan").toString()
+                        JSONObject().put("ok", false).put("error", t.message ?: text("saving_error")).toString()
                     }
                     mainHandler.post {
                         if (dialog.isShowing) {
-                            positive.isEnabled = true
+                            saveSettingsButton.isEnabled = true
                         }
                         val obj = try {
                             JSONObject(raw)
@@ -223,10 +243,10 @@ object SettingsDialog {
                             JSONObject().put("ok", false).put("error", raw)
                         }
                         if (obj.optBoolean("ok", false)) {
-                            Toast.makeText(activity, "Pengaturan disimpan", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(activity, text("saved"), Toast.LENGTH_SHORT).show()
                             if (dialog.isShowing) dialog.dismiss()
                         } else {
-                            val message = obj.optString("error", "gagal menyimpan pengaturan")
+                            val message = obj.optString("error").ifBlank { text("saving_error") }
                             Toast.makeText(activity, message, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -236,7 +256,7 @@ object SettingsDialog {
         dialog.show()
 
         // Load yt-dlp version + updater status off the UI thread.
-        ytdlpVersionText.text = "yt-dlp: memuat versi..."
+        ytdlpVersionText.text = text("loading_version")
         Thread {
             val version = try {
                 bridge.ytdlpVersion()
@@ -245,7 +265,7 @@ object SettingsDialog {
             }
             mainHandler.post {
                 if (!dialog.isShowing) return@post
-                ytdlpVersionText.text = "Versi yt-dlp aktif: $version"
+                ytdlpVersionText.text = String.format(text("active_version"), version)
             }
         }.start()
 
@@ -256,18 +276,18 @@ object SettingsDialog {
 
         updateButton.setOnClickListener {
             setUpdaterBusy(true)
-            ytdlpStatusText.text = "Memeriksa pembaruan yt-dlp..."
+            ytdlpStatusText.text = text("checking_update")
             Thread {
-                val result = YtDlpUpdater.update(activity.applicationContext, bridge)
+                val result = YtDlpUpdater.update(activity.applicationContext, bridge, language)
                 mainHandler.post {
                     if (!dialog.isShowing) return@post
                     setUpdaterBusy(false)
                     ytdlpStatusText.text = result.message
                     val version = result.version
                     if (!version.isNullOrBlank()) {
-                        ytdlpVersionText.text = "Versi yt-dlp aktif: $version"
+                        ytdlpVersionText.text = String.format(text("active_version"), version)
                     }
-                    if (result.ok && result.message.contains("diperbarui")) {
+                    if (result.ok && (result.message.contains("diperbarui") || result.message.contains("updated"))) {
                         Toast.makeText(activity, result.message, Toast.LENGTH_LONG).show()
                     }
                 }
@@ -276,15 +296,15 @@ object SettingsDialog {
 
         resetButton.setOnClickListener {
             setUpdaterBusy(true)
-            ytdlpStatusText.text = "Mengembalikan yt-dlp bawaan APK..."
+            ytdlpStatusText.text = text("resetting_ytdlp")
             Thread {
-                val result = YtDlpUpdater.reset(activity.applicationContext, bridge)
+                val result = YtDlpUpdater.reset(activity.applicationContext, bridge, language)
                 mainHandler.post {
                     if (!dialog.isShowing) return@post
                     setUpdaterBusy(false)
                     ytdlpStatusText.text = result.message
                     if (!result.version.isNullOrBlank()) {
-                        ytdlpVersionText.text = "Versi yt-dlp aktif: ${result.version}"
+                        ytdlpVersionText.text = String.format(text("active_version"), result.version)
                     }
                     Toast.makeText(activity, result.message, Toast.LENGTH_LONG).show()
                 }
@@ -292,13 +312,13 @@ object SettingsDialog {
         }
     }
 
-    private fun renderBadge(view: TextView, status: FitStatus) {
+    private fun renderBadge(view: TextView, status: FitStatus, language: String) {
         val color = when (status) {
             FitStatus.COCOK -> Color.parseColor("#6EE7A8")
             FitStatus.BERAT -> Color.parseColor("#FFC857")
             FitStatus.DI_BAWAH_SPEK -> Color.parseColor("#FF6B6B")
         }
-        view.text = status.label
+        view.text = DeviceSpecHelper.fitStatusLabel(status, language)
         view.setTextColor(color)
         val background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE

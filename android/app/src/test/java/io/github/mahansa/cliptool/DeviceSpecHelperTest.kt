@@ -130,6 +130,35 @@ class DeviceSpecHelperTest {
     }
 
     @Test
+    fun systemRequirementsListsPcBeforeAndroidAndAllOptions() {
+        val text = DeviceSpecHelper.systemRequirementsText()
+        val pcIndex = text.indexOf("PC (Windows / Linux)")
+        val androidIndex = text.indexOf("\nAndroid\n")
+        assertTrue(pcIndex >= 0)
+        assertTrue(androidIndex > pcIndex)
+        assertTrue(text.contains("Windows 10/11"))
+        assertTrue(text.contains("Linux 64-bit"))
+        assertTrue(text.contains("1080p Tajam"))
+        assertTrue(text.contains("RAM 6 GB"))
+        assertTrue(text.contains("Movies/ClipTool"))
+    }
+
+    @Test
+    fun englishSystemRequirementsAndWarningAreLocalized() {
+        val requirements = DeviceSpecHelper.systemRequirementsText("en")
+        val warning = DeviceSpecHelper.warningMessage(
+            device(ramGb = 4, sdkInt = 33), "1080x1920", "faster", "en",
+        )
+        assertTrue(requirements.contains("Output resolution:"))
+        assertTrue(requirements.contains("540p Light (older phones)"))
+        assertTrue(requirements.contains("Subtitles are disabled"))
+        assertTrue(warning.contains("Your device:"))
+        assertTrue(warning.contains("Continue with this selection?"))
+        assertEquals("Fits device", DeviceSpecHelper.fitStatusLabel(FitStatus.COCOK, "en"))
+        assertEquals("Cocok", DeviceSpecHelper.fitStatusLabel(FitStatus.COCOK, "id"))
+    }
+
+    @Test
     fun profileAndPresetMetadataMatchCoreContract() {
         assertEquals(
             listOf("540x960", "720x1280", "1080x1920"),

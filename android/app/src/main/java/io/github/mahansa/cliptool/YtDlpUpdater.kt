@@ -75,19 +75,19 @@ object YtDlpUpdater {
         return fallback
     }
 
-    fun update(context: Context, bridge: PythonBridge): YtDlpUpdateResult {
+    fun update(context: Context, bridge: PythonBridge, language: String = "id"): YtDlpUpdateResult {
         val appContext = context.applicationContext
         val current = safeVersion(bridge)
         return try {
             val json = fetchText(PYPI_JSON_URL)
             val release = chooseRelease(JSONObject(json))
-                ?: return YtDlpUpdateResult(false, "Gagal update: wheel pure-Python yt-dlp tidak ditemukan di PyPI")
+                ?: return YtDlpUpdateResult(false, localized(language, "Update failed: pure-Python yt-dlp wheel was not found on PyPI", "Gagal update: wheel pure-Python yt-dlp tidak ditemukan di PyPI"))
             if (release.version.isNotBlank() && release.version == current &&
                 File(overrideDir(appContext), "yt_dlp").isDirectory
             ) {
                 return YtDlpUpdateResult(
                     true,
-                    "yt-dlp sudah versi terbaru ($current)",
+                    localized(language, "yt-dlp is already up to date ($current)", "yt-dlp sudah versi terbaru ($current)"),
                     current,
                 )
             }
@@ -97,7 +97,7 @@ object YtDlpUpdater {
                 // Bundled version already matches PyPI's latest.
                 return YtDlpUpdateResult(
                     true,
-                    "yt-dlp sudah versi terbaru ($current)",
+                    localized(language, "yt-dlp is already up to date ($current)", "yt-dlp sudah versi terbaru ($current)"),
                     current,
                 )
             }
@@ -107,7 +107,7 @@ object YtDlpUpdater {
             if (!actual.equals(release.sha256, ignoreCase = true)) {
                 return YtDlpUpdateResult(
                     false,
-                    "Gagal update: checksum SHA-256 tidak cocok",
+                    localized(language, "Update failed: SHA-256 checksum mismatch", "Gagal update: checksum SHA-256 tidak cocok"),
                     current,
                 )
             }
@@ -118,7 +118,7 @@ object YtDlpUpdater {
             } catch (t: Throwable) {
                 return YtDlpUpdateResult(
                     false,
-                    "Gagal mengaktifkan yt-dlp: ${t.message}",
+                    localized(language, "Could not activate yt-dlp: ${t.message}", "Gagal mengaktifkan yt-dlp: ${t.message}"),
                     current,
                 )
             }
@@ -129,16 +129,20 @@ object YtDlpUpdater {
             }.ifBlank { release.version }
             YtDlpUpdateResult(
                 true,
-                "yt-dlp berhasil diperbarui ke $newVersion (SHA-256 terverifikasi)",
+                localized(language, "yt-dlp updated to $newVersion (SHA-256 verified)", "yt-dlp berhasil diperbarui ke $newVersion (SHA-256 terverifikasi)"),
                 newVersion,
             )
         } catch (t: Throwable) {
             Log.e(TAG, "yt-dlp update failed", t)
-            YtDlpUpdateResult(false, "Gagal update yt-dlp: ${t.message ?: t.javaClass.simpleName}", current)
+            YtDlpUpdateResult(
+                false,
+                localized(language, "Could not update yt-dlp: ${t.message ?: t.javaClass.simpleName}", "Gagal update yt-dlp: ${t.message ?: t.javaClass.simpleName}"),
+                current,
+            )
         }
     }
 
-    fun reset(context: Context, bridge: PythonBridge): YtDlpUpdateResult {
+    fun reset(context: Context, bridge: PythonBridge, language: String = "id"): YtDlpUpdateResult {
         val appContext = context.applicationContext
         return try {
             val dir = overrideDir(appContext)
@@ -153,14 +157,20 @@ object YtDlpUpdater {
             }
             YtDlpUpdateResult(
                 true,
-                "yt-dlp direset ke versi bawaan APK ($version)",
+                localized(language, "yt-dlp reset to the APK-bundled version ($version)", "yt-dlp direset ke versi bawaan APK ($version)"),
                 version,
             )
         } catch (t: Throwable) {
             Log.e(TAG, "yt-dlp reset failed", t)
-            YtDlpUpdateResult(false, "Gagal reset yt-dlp: ${t.message ?: t.javaClass.simpleName}")
+            YtDlpUpdateResult(
+                false,
+                localized(language, "Could not reset yt-dlp: ${t.message ?: t.javaClass.simpleName}", "Gagal reset yt-dlp: ${t.message ?: t.javaClass.simpleName}"),
+            )
         }
     }
+
+    private fun localized(language: String, english: String, indonesian: String): String =
+        if (language == "en") english else indonesian
 
     private fun safeVersion(bridge: PythonBridge): String {
         return try {

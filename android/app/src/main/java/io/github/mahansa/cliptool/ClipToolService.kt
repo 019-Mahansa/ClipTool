@@ -68,7 +68,7 @@ class ClipToolService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannels()
-        startForegroundCompat(buildStatusNotification("Menyiapkan ClipTool..."))
+        startForegroundCompat(buildStatusNotification(uiText("service_preparing")))
         initExecutor.execute { initializeRuntime() }
     }
 
@@ -120,7 +120,7 @@ class ClipToolService : Service() {
             }
         }
         updateForegroundNotification(
-            "Waktu layanan latar habis — pemantauan dihentikan",
+            uiText("service_timeout"),
             "error",
         )
         try {
@@ -181,7 +181,14 @@ class ClipToolService : Service() {
             startPolling()
         } catch (t: Throwable) {
             Log.e(TAG, "runtime init failed", t)
-            updateForegroundNotification("Gagal memulai ClipTool: ${t.message ?: t.javaClass.simpleName}", "error")
+            updateForegroundNotification(
+                String.format(
+                    Locale.US,
+                    uiText("service_start_error"),
+                    t.message ?: t.javaClass.simpleName,
+                ),
+                "error",
+            )
         }
     }
 
@@ -209,17 +216,16 @@ class ClipToolService : Service() {
             val clips = state.optJSONArray("clips")?.length() ?: 0
             val error = state.optString("error", "")
             val text = when (status) {
-                "starting" -> "Menghubungkan ke stream..."
-                "live" -> String.format(
+                "starting" -> uiText("service_connecting")
+                "live" -> String.format(Locale.US, uiText("service_live"), rate, clips)
+                "vod" -> String.format(Locale.US, uiText("service_replay_processing"), clips)
+                "done" -> String.format(Locale.US, uiText("service_replay_done"), clips)
+                "error" -> String.format(
                     Locale.US,
-                    "Memantau live — %.1f msg/s • %d klip tersimpan",
-                    rate,
-                    clips,
+                    uiText("service_error"),
+                    error.ifBlank { if (uiLanguage() == "en") "an error occurred" else "terjadi kesalahan" },
                 )
-                "vod" -> "Memproses replay — $clips klip tersimpan"
-                "done" -> "Replay selesai — $clips klip tersimpan"
-                "error" -> "Galat: ${error.ifBlank { "terjadi kesalahan" }}"
-                else -> "Siap — tempel tautan YouTube untuk mulai"
+                else -> uiText("service_ready")
             }
             lastStatus = status
             val active = status in ACTIVE_STATUSES
@@ -229,6 +235,11 @@ class ClipToolService : Service() {
             Log.w(TAG, "state poll failed", t)
         }
     }
+
+    private fun uiLanguage(): String =
+        if (getSharedPreferences("cliptool_ui", MODE_PRIVATE).getString("language", "en") == "id") "id" else "en"
+
+    private fun uiText(key: String): String = UiStrings.text(key, uiLanguage())
 
     private fun updateForegroundNotification(text: String, status: String) {
         if (text == lastNotificationText) return
@@ -273,7 +284,7 @@ class ClipToolService : Service() {
                 stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            builder.addAction(0, "Stop", stopPending)
+            builder.addAction(0, uiText("stop"), stopPending)
         }
         return builder.build()
     }
@@ -301,17 +312,16 @@ class ClipToolService : Service() {
     private fun createChannels() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (manager.getNotificationChannel(CHANNEL_STATUS) == null) {
-            val channel = NotificationChannel(
+        val channel = manager.getNotificationChannel(CHANNEL_STATUS)
+            ?: NotificationChannel(
                 CHANNEL_STATUS,
-                "Status ClipTool",
+                uiText("notification_channel"),
                 NotificationManager.IMPORTANCE_LOW,
-            ).apply {
-                description = "Status pemantauan live dan progres klip"
-                setShowBadge(false)
-            }
-            manager.createNotificationChannel(channel)
-        }
+            )
+        channel.name = uiText("notification_channel")
+        channel.description = uiText("notification_description")
+        channel.setShowBadge(false)
+        manager.createNotificationChannel(channel)
         MediaStoreHelper.ensureClipChannel(this)
     }
 

@@ -162,50 +162,96 @@ object DeviceSpecHelper {
             .toString()
     }
 
-    fun specShortText(device: DeviceSpec): String =
-        "RAM ${device.ramGb} GB (tersedia ${device.availableRamGb} GB) • " +
-            "Android ${device.androidVersion} (API ${device.sdkInt}) • " +
-            "${device.cores} core • ${device.abi}"
+    fun specShortText(device: DeviceSpec, language: String = "id"): String =
+        if (language == "en") {
+            "RAM ${device.ramGb} GB (${device.availableRamGb} GB available) • " +
+                "Android ${device.androidVersion} (API ${device.sdkInt}) • " +
+                "${device.cores} cores • ${device.abi}"
+        } else {
+            "RAM ${device.ramGb} GB (tersedia ${device.availableRamGb} GB) • " +
+                "Android ${device.androidVersion} (API ${device.sdkInt}) • " +
+                "${device.cores} core • ${device.abi}"
+        }
 
-    fun minSpecText(profile: VideoProfile): String =
-        "Min. RAM ${profile.minRamGb} GB • Android ${profile.minAndroid}+ " +
-            "(API ${minAndroidSdk(profile.minAndroid)}+)"
+    fun fitStatusLabel(status: FitStatus, language: String): String = when (status) {
+        FitStatus.COCOK -> UiStrings.text("status_good", language)
+        FitStatus.BERAT -> UiStrings.text("status_heavy", language)
+        FitStatus.DI_BAWAH_SPEK -> UiStrings.text("status_below", language)
+    }
 
-    fun minSpecText(preset: EncoderPreset): String =
-        "Min. RAM ${preset.minRamGb} GB • Android ${preset.minAndroid}+ " +
-            "(API ${minAndroidSdk(preset.minAndroid)}+)"
+    fun systemRequirementsText(language: String = "id"): String {
+        val english = language == "en"
+        val profileLines = VIDEO_PROFILES.joinToString("\n") { profile ->
+            val label = UiStrings.profileLabel(profile, language)
+            "• ${profile.width}x${profile.height} $label: min. RAM ${profile.minRamGb} GB, Android ${profile.minAndroid}+"
+        }
+        val presetLines = ENCODER_PRESETS.joinToString("\n") { preset ->
+            "• ${UiStrings.presetLabel(preset, language)}: min. RAM ${preset.minRamGb} GB, Android ${preset.minAndroid}+"
+        }
+        return buildString {
+            appendLine("PC (Windows / Linux)")
+            if (english) {
+                appendLine("• Windows 10/11 64-bit, or Linux 64-bit (glibc 2.28+; Ubuntu 20.04+ / Debian 11+).")
+                appendLine("• Python 3.12, FFmpeg, and yt-dlp are included in the portable bundle.")
+                appendLine("• GPU optional: NVENC is used when available; fallback to libx264/openh264/mpeg4.")
+                appendLine("• Multilingual subtitles (faster-whisper) are available; the model downloads on the first clip.")
+            } else {
+                appendLine("• Windows 10/11 64-bit, atau Linux 64-bit (glibc 2.28+; Ubuntu 20.04+ / Debian 11+).")
+                appendLine("• Python 3.12, FFmpeg, dan yt-dlp sudah termasuk dalam bundle portable.")
+                appendLine("• GPU opsional: NVENC dipakai bila tersedia; fallback libx264/openh264/mpeg4.")
+                appendLine("• Subtitle multilingual (faster-whisper) tersedia; model diunduh saat klip pertama.")
+            }
+            appendLine()
+            appendLine("Android")
+            if (english) {
+                appendLine("• Android 7.0+ (API 24), arm64-v8a or armeabi-v7a architecture.")
+                appendLine("• Output resolution:")
+            } else {
+                appendLine("• Android 7.0+ (API 24), arsitektur arm64-v8a atau armeabi-v7a.")
+                appendLine("• Resolusi output:")
+            }
+            appendLine(profileLines)
+            appendLine(if (english) "• Encoder presets:" else "• Preset encoder:")
+            appendLine(presetLines)
+            appendLine(if (english) "• Subtitles are disabled; clips are saved to Gallery Movies/ClipTool." else "• Subtitle dinonaktifkan; klip tersimpan di Galeri Movies/ClipTool.")
+        }
+    }
 
     fun warningMessage(
         device: DeviceSpec,
         resolutionKey: String,
         presetKey: String,
+        language: String = "id",
     ): String {
-        val profile = profile(resolutionKey)
-        val preset = preset(presetKey)
+        val english = language == "en"
+        val selectedProfile = profile(resolutionKey)
+        val selectedPreset = preset(presetKey)
         val minimumLines = buildList {
-            if (profile != null) {
-                add("• Resolusi: ${profile.label} — RAM ${profile.minRamGb} GB, Android ${profile.minAndroid}+")
+            if (selectedProfile != null) {
+                val label = UiStrings.profileLabel(selectedProfile, language)
+                add("• ${if (english) "Resolution" else "Resolusi"}: $label — RAM ${selectedProfile.minRamGb} GB, Android ${selectedProfile.minAndroid}+")
             }
-            if (preset != null) {
-                add("• Preset: ${preset.label} — RAM ${preset.minRamGb} GB")
+            if (selectedPreset != null) {
+                val label = UiStrings.presetLabel(selectedPreset, language)
+                add("• ${if (english) "Preset" else "Preset"}: $label — RAM ${selectedPreset.minRamGb} GB")
             }
         }.joinToString("\n")
         return buildString {
-            appendLine("Pilihan ini lebih berat atau melebihi spesifikasi HP Anda.")
+            appendLine(if (english) "This selection is demanding or exceeds your device specifications." else "Pilihan ini lebih berat atau melebihi spesifikasi HP Anda.")
             appendLine()
-            appendLine("Spek HP Anda:")
+            appendLine(if (english) "Your device:" else "Spek HP Anda:")
             appendLine("• RAM: ${device.ramGb} GB")
             appendLine("• Android: ${device.androidVersion} (API ${device.sdkInt})")
             appendLine()
-            appendLine("Spek minimum pilihan:")
+            appendLine(if (english) "Selection minimum requirements:" else "Spek minimum pilihan:")
             appendLine(minimumLines)
             appendLine()
-            appendLine("Dampak yang mungkin terjadi:")
-            appendLine("• Render klip lebih lambat")
-            appendLine("• HP cepat panas dan baterai lebih boros")
-            appendLine("• Berisiko gagal (Out-of-Memory) pada HP lawas")
+            appendLine(if (english) "Possible impact:" else "Dampak yang mungkin terjadi:")
+            appendLine(if (english) "• Clip rendering may be slower" else "• Render klip lebih lambat")
+            appendLine(if (english) "• The phone may heat up and use more battery" else "• HP cepat panas dan baterai lebih boros")
+            appendLine(if (english) "• May fail with an out-of-memory error on older phones" else "• Berisiko gagal (Out-of-Memory) pada HP lawas")
             appendLine()
-            append("Tetap gunakan pilihan ini?")
+            append(if (english) "Continue with this selection?" else "Tetap gunakan pilihan ini?")
         }
     }
 }

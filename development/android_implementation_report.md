@@ -16,7 +16,7 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 | UI mobile (`static/`) | Selesai |
 | Workflow CI GitHub Actions | Selesai |
 | Test Python (desktop + Android API) | Selesai — **82 passed** |
-| Test unit Kotlin | Selesai — **16 passed** |
+| Test unit Kotlin | Selesai — **18 passed** |
 | Build lokal APK debug & release (2 ABI) | Selesai — **BUILD SUCCESSFUL** |
 | Verifikasi artefak APK (manifest, aset, 16KB alignment, signature) | Selesai |
 | Pengujian manual di perangkat Android fisik | Belum (butuh HP/emulator) |
@@ -117,8 +117,8 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 | `PythonBridge.kt` | Inisialisasi Chaquopy, jembatan JSON ke `core.android_api`, implementasi `runMedia` (FFmpegKit/FFprobeKit async + CountDownLatch), `startProcess` (`FFmpegKit.executeWithArgumentsAsync` + `LogCallback` ke file log), `publishClip`/`openClip`/`openClipsFolder`, rewriting argumen relatif karena FFmpegKit tidak punya cwd. Method baca/kontrol disinkronkan kecuali `getPreview`. |
 | `LocalHttpServer.kt` | HTTP server `127.0.0.1` port 8765 (fallback port acak), thread-per-connection, SSE `/api/events`, route `/`, `/static/*`, `/clips/{name}` (dengan validasi canonical path), `/api/state`, `/api/start`, `/api/stop`, `/api/rect`, `/api/config`, `/api/preview`, `/api/open-clip`, `/api/open-folder`, `/api/device-spec`. |
 | `MediaStoreHelper.kt` | Publishing ke `Movies/ClipTool`: API 29+ MediaStore + `IS_PENDING` + query nama final; API 24–28 public Movies + MediaScanner + FileProvider; hapus file sementara; notifikasi klip; buka klip via `ACTION_VIEW`; buka folder via DocumentsContract dengan fallback Galeri/dialog; salin path ke clipboard. |
-| `DeviceSpecHelper.kt` | Deteksi total RAM, RAM tersedia, versi Android, core CPU, ABI; status kecocokan (`COCOK` / `BERAT` / `DI_BAWAH_SPEK`); aturan dialog peringatan. |
-| `SettingsDialog.kt` | Dialog pengaturan native: spinner resolusi & preset, badge status, info spek HP, catatan subtitle terkunci, dialog peringatan wajib (Batal / "Saya mengerti, gunakan pilihan ini"), tombol Update yt-dlp & Reset ke bawaan APK. |
+| `DeviceSpecHelper.kt` | Deteksi total RAM, RAM tersedia, versi Android, core CPU, ABI; status kecocokan (`COCOK` / `BERAT` / `DI_BAWAH_SPEK`); aturan dialog peringatan; teks persyaratan sistem PC & Android. |
+| `SettingsDialog.kt` | Dialog pengaturan native: spinner resolusi & preset, badge status, info spek HP, catatan subtitle terkunci, link persyaratan sistem (PC di atas, Android di bawah), dialog peringatan wajib (Batal / "Saya mengerti, gunakan pilihan ini"), tombol Update yt-dlp & Reset ke bawaan APK. |
 | `YtDlpUpdater.kt` | Unduh wheel pure-Python yt-dlp terbaru, verifikasi SHA-256, ekstrak ke `filesDir/ytdlp_override/`, reset/hapus override, baca versi aktif. |
 
 ### Resource & Manifest
@@ -133,9 +133,10 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 
 - [`static/index.html`](../static/index.html):
   - Tombol **Video Settings** dan **Buka Folder Klip**.
-  - Dialog `#videosettings` (fallback desktop) berisi pilihan resolusi/preset + badge spek minimum.
-  - Fieldset subtitle pada mode Android menampilkan keterangan bahwa subtitle dinonaktifkan.
-  - Cache-busting `app.js?v=12`.
+  - Dashboard mendukung bahasa English (default) dan Indonesia melalui tombol EN/ID di navbar; pilihan aktif berlatar hijau dan preferensi tersimpan.
+  - Teks UI, panduan, status, preset, dan persyaratan sistem diterjemahkan; tautan persyaratan tetap menampilkan PC lebih dulu lalu Android.
+  - Pengaturan native Android, badge, peringatan, updater yt-dlp, serta dialog lokasi klip mengikuti bahasa terpilih. Tombol Simpan memiliki link persyaratan tepat di bawahnya.
+  - Cache-busting `i18n.js?v=2`, `app.js?v=16`, dan `style.css?v=8`.
 - [`static/app.js`](../static/app.js):
   - Mode Android dari flag `android: true` di `/api/state`.
   - Kartu klip Android: klik kartu / tombol Putar memanggil `POST /api/open-clip`; tombol **Buka lokasi** memanggil `POST /api/open-folder`; tampilan kartu tanpa elemen `<video>` (thumbnail + play icon + caption).
@@ -180,8 +181,8 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 - Test lama (`test_detector`, `test_recorder`, `test_render`, `test_subtitles`) tetap lulus tanpa perubahan perilaku desktop.
 
 ### Test unit Kotlin (`android/app/src/test/...`)
-Total **16 test**, semua lulus:
-- `DeviceSpecHelperTest` (6): pemetaan RAM/versi Android, status `COCOK`/`BERAT`/`DI_BAWAH_SPEK`, aturan peringatan.
+Total **18 test**, semua lulus:
+- `DeviceSpecHelperTest` (8): pemetaan RAM/versi Android, status `COCOK`/`BERAT`/`DI_BAWAH_SPEK`, aturan peringatan, urutan persyaratan sistem PC di atas Android, teks bilingual EN/ID.
 - `FfmpegRunnerArgsTest` (3): stripping executable, rewriting path relatif (input, segment list, opsi ber-value), opsi `VALUE_OPTIONS`.
 - `MediaStoreHelperTest` (5): URI dokumen folder (encoding path), helper path/fallback, dll.
 - `YtDlpUpdaterTest` (2): normalisasi nama file wheel, format digest SHA-256.

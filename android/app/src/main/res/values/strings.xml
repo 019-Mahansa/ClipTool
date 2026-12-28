@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">ClipTool</string>
-    <string name="subtitle_android_note">Subtitle dinonaktifkan di versi Android agar pemotongan klip cepat, ringan, dan hemat RAM.</string>
+    <string name="subtitle_android_note">Subtitles are disabled on Android to keep clipping fast, lightweight, and RAM-efficient.</string>
     <string name="update_ytdlp">Update yt-dlp</string>
-    <string name="reset_ytdlp">Reset ke bawaan APK</string>
+    <string name="reset_ytdlp">Reset to APK version</string>
+    <string name="system_requirements_link">System requirements (PC &amp; Android)</string>
+    <string name="system_requirements_title">System Requirements</string>
 </resources>

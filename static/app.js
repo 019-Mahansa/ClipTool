@@ -1,4 +1,5 @@
 const $ = (id) => document.getElementById(id);
+const t = (key, vars) => window.ClipToolI18n?.t(key, vars) || key;
 if (!$("suby") && $("subx")) $("subx").id = "suby";
 const history = [];
 const MAX_POINTS = 180;
@@ -17,11 +18,64 @@ let subtitleDraft = null;
 let clientError = "";
 let isAndroid = false;
 let latestState = null;
+let loadedDeviceSpec = null;
+
+function statusText(status) {
+  const keys = {
+    idle: "statusIdle", starting: "statusStarting", live: "statusLive",
+    vod: "statusVod", done: "statusDone", error: "statusError",
+  };
+  return t(keys[status] || "statusIdle");
+}
+
+function refreshLocalizedDynamic() {
+  if (!latestState) return;
+  const state = latestState;
+  $("status").textContent = statusText(state.status);
+  $("meta").textContent = state.title || t("metaDefault");
+  $("error").textContent = localizeError(clientError || state.error || state.chat_warning || "");
+  $("subtogg").textContent = t(subtitleOn ? "subtitleOn" : "subtitleOff");
+  clipsKey = "";
+  renderClips(state.clips || [], isAndroid);
+  if (loadedDeviceSpec) updateDeviceSpecText(loadedDeviceSpec);
+  if ($("vres").options.length) {
+    const resolution = $("vres").value;
+    const preset = $("vpreset").value;
+    populateVideoSettings(state);
+    $("vres").value = resolution;
+    $("vpreset").value = preset;
+  }
+}
+
+$("lang-en").onclick = () => window.ClipToolI18n?.apply("en");
+$("lang-id").onclick = () => window.ClipToolI18n?.apply("id");
+window.addEventListener("cliptool-language-change", refreshLocalizedDynamic);
+
+function localizeError(message) {
+  const original = String(message || "");
+  const normalized = original.trim().toLowerCase();
+  const known = [
+    [["another stream is active", "stream lain sedang aktif"], "errorAnotherStream"],
+    [["empty url", "url belum diisi"], "errorEmptyUrl"],
+    [["not running on android", "tidak berjalan di android"], "errorNotAndroid"],
+    [["gagal membuka klip", "could not open clip", "lokasi klip tidak ditemukan"], "failedOpenClip"],
+    [["gagal membuka folder", "could not open folder"], "failedOpenFolder"],
+    [["tidak ada aplikasi pemutar video yang dapat membuka klip", "no video player app is available"], "noVideoPlayer"],
+    [["gagal menyimpan klip ke galeri", "could not save the clip to gallery"], "failedSaveClip"],
+  ];
+  for (const [phrases, key] of known) {
+    if (phrases.includes(normalized)) return t(key);
+  }
+  const http = normalized.match(/^http (\d+)$/);
+  if (http) return t("httpError", { status: http[1] });
+  return original;
+}
 
 function flashError(message) {
-  clientError = message;
-  $("error").textContent = message;
-  setTimeout(() => { if (clientError === message) clientError = ""; }, 5000);
+  clientError = String(message || "");
+  $("error").textContent = localizeError(clientError);
+  const original = clientError;
+  setTimeout(() => { if (clientError === original) clientError = ""; }, 5000);
 }
 
 function escapeHtml(value) {
@@ -136,7 +190,7 @@ function drawSubtitle(ctx, w, h) {
   ctx.fillStyle = "#ffc857";
   ctx.font = `bold ${size}px Arial, sans-serif`;
   ctx.textAlign = "center";
-  ctx.fillText("Subtitle", w / 2, y + size / 3);
+  ctx.fillText(t("subtitleCanvas"), w / 2, y + size / 3);
   ctx.restore();
 }
 
@@ -278,7 +332,7 @@ async function openClip(clip) {
       content_uri: clip.content_uri || "",
       display_path: clip.display_path || "",
     });
-    if (res && res.ok === false) throw new Error(res.error || "gagal membuka klip");
+    if (res && res.ok === false) throw new Error(res.error || t("failedOpenClip"));
     clientError = "";
   } catch (e) {
     flashError(e.message);
@@ -290,7 +344,7 @@ async function openClipsFolder(displayPath) {
     const res = await post("/api/open-folder", {
       display_path: displayPath || "Movies/ClipTool",
     });
-    if (res && res.ok === false) throw new Error(res.error || "gagal membuka folder");
+    if (res && res.ok === false) throw new Error(res.error || t("failedOpenFolder"));
     clientError = "";
   } catch (e) {
     flashError(e.message);
@@ -307,9 +361,7 @@ function renderClips(clips, androidMode) {
   clipsContainer.innerHTML = "";
   $("clipcount").textContent = clips.length ? `(${clips.length})` : "";
   if (!clips.length) {
-    clipsContainer.innerHTML = androidMode
-      ? '<div class="empty">Belum ada klip.</div>'
-      : '<div class="empty">No clips yet.</div>';
+    clipsContainer.innerHTML = `<div class="empty">${escapeHtml(t("noClips"))}</div>`;
     return;
   }
 
@@ -320,17 +372,17 @@ function renderClips(clips, androidMode) {
       clipElement.classList.add("androidclip");
       clipElement.setAttribute("role", "button");
       clipElement.setAttribute("tabindex", "0");
-      const title = escapeHtml(clip.title || "Klip ClipTool");
+      const title = escapeHtml(clip.title || t("clipTitle"));
       const displayPath = escapeHtml(clip.display_path || "");
       clipElement.innerHTML = `<div class="clipthumb">
           <span class="playicon">&#9654;</span>
           <span class="thumbtitle">${title}</span>
         </div>
-        <div class="cap"><b>score ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}
+        <div class="cap"><b>${escapeHtml(t("score"))} ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}
           ${displayPath ? `<br><span class="clippath">${displayPath}</span>` : ""}</div>
         <div class="clipactions">
-          <button type="button" class="smallbtn playbtn">Putar di Galeri</button>
-          <button type="button" class="smallbtn locbtn">Buka lokasi</button>
+          <button type="button" class="smallbtn playbtn">${escapeHtml(t("playInGallery"))}</button>
+          <button type="button" class="smallbtn locbtn">${escapeHtml(t("openLocation"))}</button>
         </div>`;
       clipElement.addEventListener("click", (event) => {
         if (event.target.closest(".locbtn")) {
@@ -347,7 +399,7 @@ function renderClips(clips, androidMode) {
       });
     } else {
       clipElement.innerHTML = `<video src="/clips/${encodeURIComponent(clip.file)}" controls preload="metadata"></video>
-      <div class="cap"><b>score ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}</div>`;
+      <div class="cap"><b>${escapeHtml(t("score"))} ${escapeHtml(clip.score)}</b> &middot; ${escapeHtml(clip.rate)} msg/s<br>${escapeHtml(clip.at)}</div>`;
     }
     clipsContainer.appendChild(clipElement);
   });
@@ -363,11 +415,11 @@ function applyPlatformMode(androidMode) {
 function render(state) {
   latestState = state;
   if (state.status === "starting") history.length = 0;
-  $("status").textContent = state.status;
+  $("status").textContent = statusText(state.status);
   $("status").className = `pill ${state.status}`;
-  $("meta").textContent = state.title || "Paste a YouTube live URL then Start";
+  $("meta").textContent = state.title || t("metaDefault");
   $("uptime").textContent = state.uptime ? fmtUptime(state.uptime) : "";
-  $("error").textContent = clientError || state.error || state.chat_warning || "";
+  $("error").textContent = clientError || localizeError(state.error || state.chat_warning || "");
   $("rate").textContent = state.rate.toFixed(1);
   $("baseline").textContent = state.baseline.toFixed(1);
   $("threshold").textContent = state.threshold.toFixed(1);
@@ -419,7 +471,7 @@ function render(state) {
     drawPreview();
   }
   subtitleOn = state.subtitle.enabled;
-  $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
+  $("subtogg").textContent = t(subtitleOn ? "subtitleOn" : "subtitleOff");
 
   if ((state.status === "live" || state.status === "vod") && !previewRequested) {
     previewRequested = true;
@@ -463,6 +515,15 @@ async function post(path, body) {
   return data;
 }
 
+function updateDeviceSpecText(spec) {
+  $("devicespec").textContent = isAndroid && spec
+    ? t("deviceSpec", {
+      ram: spec.ram_gb, version: spec.android_version, api: spec.sdk_int,
+      cores: spec.cores, abi: spec.abi,
+    })
+    : t("deviceSpecNext");
+}
+
 function populateVideoSettings(state) {
   if (!state) return;
   const resSelect = $("vres");
@@ -471,36 +532,29 @@ function populateVideoSettings(state) {
   presetSelect.innerHTML = "";
   const profiles = state.video_profiles || {};
   const presets = state.encoder_presets || {};
+  const profileLabels = {
+    "540x960": "profile540", "720x1280": "profile720", "1080x1920": "profile1080",
+  };
+  const presetLabels = {
+    auto_mediacodec: "presetAuto", ultrafast: "presetUltra",
+    veryfast: "presetVery", faster: "presetFaster",
+  };
   Object.entries(profiles).forEach(([key, profile]) => {
     const option = document.createElement("option");
     option.value = key;
-    option.textContent = profile.label || key;
+    option.textContent = t(profileLabels[key]) || profile.label || key;
     resSelect.appendChild(option);
   });
   Object.entries(presets).forEach(([key, preset]) => {
     const option = document.createElement("option");
     option.value = key;
-    option.textContent = preset.label || key;
+    option.textContent = t(presetLabels[key]) || preset.label || key;
     presetSelect.appendChild(option);
   });
   resSelect.value = state.video_resolution || Object.keys(profiles)[0] || "";
   presetSelect.value = state.video_preset || Object.keys(presets)[0] || "";
-  updateVideoSettingsInfo(state);
-}
-
-function updateVideoSettingsInfo(state) {
-  if (!state) return;
-  const profile = (state.video_profiles || {})[$("vres").value] || {};
-  const preset = (state.encoder_presets || {})[$("vpreset").value] || {};
-  $("vresinfo").textContent = profile.label
-    ? `${profile.label} • min. RAM ${profile.min_ram_gb} GB • Android ${profile.min_android}+`
-    : "";
-  $("vpresetinfo").textContent = preset.label
-    ? `${preset.label} • min. RAM ${preset.min_ram_gb} GB`
-    : "";
-  if ($("devicespec").dataset.loaded !== "1" && !isAndroid) {
-    $("devicespec").textContent = "Pengaturan ini berlaku untuk klip berikutnya.";
-  }
+  if (loadedDeviceSpec) updateDeviceSpecText(loadedDeviceSpec);
+  else updateDeviceSpecText(null);
 }
 
 async function loadDeviceSpecIntoDialog() {
@@ -508,8 +562,8 @@ async function loadDeviceSpecIntoDialog() {
     const res = await fetch("/api/device-spec", { cache: "no-store" });
     if (!res.ok) return;
     const spec = await res.json();
-    $("devicespec").textContent =
-      `Perangkat: RAM ${spec.ram_gb} GB • Android ${spec.android_version} (API ${spec.sdk_int}) • ${spec.cores} core • ${spec.abi}`;
+    loadedDeviceSpec = spec;
+    updateDeviceSpecText(spec);
     $("devicespec").dataset.loaded = "1";
   } catch {
     // /api/device-spec only exists in the Android app
@@ -518,6 +572,9 @@ async function loadDeviceSpecIntoDialog() {
 
 async function openVideoSettings() {
   populateVideoSettings(latestState);
+  $("videoSubtitleNote").hidden = !isAndroid;
+  $("sysreq").hidden = true;
+  $("sysreqlink").setAttribute("aria-expanded", "false");
   if (isAndroid) {
     await loadDeviceSpecIntoDialog();
   }
@@ -544,8 +601,14 @@ $("savevideo").onclick = async () => {
   }
 };
 $("cancelvideo").onclick = () => $("videosettings").close();
-$("vres").onchange = () => updateVideoSettingsInfo(latestState);
-$("vpreset").onchange = () => updateVideoSettingsInfo(latestState);
+$("sysreqlink").onclick = (e) => {
+  e.preventDefault();
+  const panel = $("sysreq");
+  const show = panel.hidden;
+  panel.hidden = !show;
+  $("sysreqlink").setAttribute("aria-expanded", String(show));
+  if (show) panel.scrollIntoView({ block: "nearest" });
+};
 $("videosettings").onclick = (e) => {
   if (e.target === $("videosettings")) $("videosettings").close();
 };
@@ -588,12 +651,12 @@ $("subtogg").onclick = async () => {
   if (isAndroid) return;
   const next = !subtitleOn;
   subtitleOn = next;
-  $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
+  $("subtogg").textContent = t(subtitleOn ? "subtitleOn" : "subtitleOff");
   try {
     await post("/api/config", { subtitles: subtitleOn });
   } catch (e) {
     subtitleOn = !next;
-    $("subtogg").textContent = `Subtitle: ${subtitleOn ? "ON" : "OFF"}`;
+    $("subtogg").textContent = t(subtitleOn ? "subtitleOn" : "subtitleOff");
     flashError(e.message);
   }
 };

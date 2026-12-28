@@ -34,6 +34,10 @@ header {
 .brand { font-weight: 700; letter-spacing: .14em; font-size: 13px; }
 .meta { color: var(--dim); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .uptime { color: var(--dim); font-variant-numeric: tabular-nums; }
+.langswitch { display: inline-flex; gap: 4px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: #0f1216; }
+button.langbtn { min-width: 40px; padding: 5px 9px; border-color: transparent; color: var(--dim); font-size: 12px; font-weight: 700; }
+button.langbtn.active { color: #0d0f12; background: var(--accent); border-color: var(--accent); }
+button.langbtn:not(.active):hover { color: var(--text); border-color: var(--line); }
 
 .pill {
   padding: 3px 10px;
@@ -206,7 +210,26 @@ button.smallbtn { padding: 7px 10px; font-size: 12px; }
 
 .settingrow { display: flex; flex-direction: column; gap: 6px; margin: 14px 0; }
 .settingrow label { font-weight: 600; }
-.settinghint { color: var(--dim); font-size: 12px; }
+.settinglink { margin: 10px 0 0; font-size: 12px; }
+.settinglink a { color: var(--accent); text-decoration: underline; }
+.settinglink a:hover { color: var(--text); }
+.sysreq {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--dim);
+  font-size: 12px;
+}
+.sysreq h4 { margin: 0 0 8px; color: var(--text); font-size: 13px; }
+.sysreq h5 {
+  margin: 10px 0 4px;
+  color: var(--text);
+  font-size: 12px;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.sysreq ul { margin: 0; padding-left: 18px; }
+.sysreq li { margin-bottom: 4px; }
 .specbadge {
   display: inline-block;
   border-radius: 999px;

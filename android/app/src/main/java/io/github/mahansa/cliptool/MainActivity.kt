@@ -43,6 +43,7 @@ class MainActivity : Activity() {
     private var loadedPort = -1
     private var pendingSharedUrl: String? = null
     private var pendingFolderPath: String? = null
+    @Volatile private var uiLanguage: String = "en"
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -62,6 +63,9 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        uiLanguage = getSharedPreferences("cliptool_ui", MODE_PRIVATE)
+            .getString("language", "en")
+            .let { if (it == "id") "id" else "en" }
         setContentView(R.layout.activity_main)
         setupEdgeToEdge()
         setupWebView()
@@ -173,15 +177,24 @@ class MainActivity : Activity() {
         fun openSettings() {
             runOnUiThread { openSettingsDialog() }
         }
+
+        @JavascriptInterface
+        fun setLanguage(language: String?) {
+            uiLanguage = if (language == "id") "id" else "en"
+            getSharedPreferences("cliptool_ui", MODE_PRIVATE)
+                .edit()
+                .putString("language", uiLanguage)
+                .apply()
+        }
     }
 
     private fun openSettingsDialog() {
         val bridge = service?.bridge
         if (bridge == null || !bridge.isReady) {
-            Toast.makeText(this, "ClipTool masih disiapkan, coba lagi sebentar", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, UiStrings.text("device_not_ready", uiLanguage), Toast.LENGTH_SHORT).show()
             return
         }
-        SettingsDialog.show(this, bridge)
+        SettingsDialog.show(this, bridge, uiLanguage)
     }
 
     private fun startAndBindService() {
@@ -233,17 +246,17 @@ class MainActivity : Activity() {
 
     private fun showFolderPathDialog(folderPath: String) {
         AlertDialog.Builder(this)
-            .setTitle("Lokasi Klip")
-            .setMessage(
-                "Folder klip tersimpan di:\n\n$folderPath\n\n" +
-                    "Jika File Manager perangkat tidak mendukung tautan folder, " +
-                    "buka Galeri → album Movies → ClipTool.",
-            )
-            .setPositiveButton("Salin path") { _, _ ->
+            .setTitle(UiStrings.text("clips_location_title", uiLanguage))
+            .setMessage(String.format(UiStrings.text("folder_fallback", uiLanguage), folderPath))
+            .setPositiveButton(UiStrings.text("copy_path", uiLanguage)) { _, _ ->
                 MediaStoreHelper.copyPathToClipboard(this, folderPath)
-                Toast.makeText(this, "Path disalin: $folderPath", Toast.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this,
+                    String.format(UiStrings.text("path_copied", uiLanguage), folderPath),
+                    Toast.LENGTH_SHORT,
+                ).show()
             }
-            .setNegativeButton("Tutup", null)
+            .setNegativeButton(UiStrings.text("close", uiLanguage), null)
             .show()
     }
 

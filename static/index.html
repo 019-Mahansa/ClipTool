@@ -5,85 +5,89 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipTool</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=5">
+<link rel="stylesheet" href="/static/style.css?v=8">
 </head>
 <body>
 <header>
   <div class="brand">CLIPTOOL</div>
   <div id="status" class="pill idle">idle</div>
-  <div id="meta" class="meta">Paste a YouTube live URL then Start</div>
-  <button id="settings" type="button">Video Settings</button>
+  <div id="meta" class="meta" data-i18n="metaDefault">Paste a YouTube live URL then Start</div>
+  <div class="langswitch" role="group" aria-label="Language">
+    <button id="lang-en" type="button" class="langbtn active" aria-pressed="true">EN</button>
+    <button id="lang-id" type="button" class="langbtn" aria-pressed="false">ID</button>
+  </div>
+  <button id="settings" type="button" data-i18n="videoSettings">Video Settings</button>
   <div id="uptime" class="uptime"></div>
 </header>
 
 <main>
   <section class="card controls">
     <input id="url" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off">
-    <button id="start" class="primary">Start</button>
-    <button id="stop">Stop</button>
+    <button id="start" class="primary" data-i18n="start">Start</button>
+    <button id="stop" data-i18n="stop">Stop</button>
     <div id="error" class="error"></div>
-    <button type="button" class="hintlink controlshelp" data-guide="url">How to get a live stream URL</button>
+    <button type="button" class="hintlink controlshelp" data-guide="url" data-i18n="urlHelpLink">How to get a live stream URL</button>
   </section>
 
   <section class="card stats">
     <div class="big"><span id="rate">0.0</span><small>msg/s</small></div>
-    <div class="sub">baseline <b id="baseline">0.0</b> &middot; trigger &ge; <b id="threshold">8.0</b>
-      &middot; <b id="messages">0</b> messages &middot; <b id="scheduled">0</b> clips scheduled</div>
+    <div class="sub"><span data-i18n="statBaseline">baseline</span> <b id="baseline">0.0</b> &middot; <span data-i18n="statTrigger">trigger</span> &ge; <b id="threshold">8.0</b>
+      &middot; <b id="messages">0</b> <span data-i18n="statMessages">messages</span> &middot; <b id="scheduled">0</b> <span data-i18n="statScheduled">clips scheduled</span></div>
     <canvas id="spark" width="900" height="120"></canvas>
   </section>
 
   <section class="card">
-    <h2 class="sectionhead">Clips <span id="clipcount" class="dim"></span>
-      <button id="openfolder" type="button" class="smallbtn" hidden>Buka Folder Klip</button>
+    <h2 class="sectionhead"><span data-i18n="clipsHeading">Clips</span> <span id="clipcount" class="dim"></span>
+      <button id="openfolder" type="button" class="smallbtn" hidden data-i18n="openFolder">Open Clips Folder</button>
     </h2>
-    <div id="clips" class="grid"><div class="empty">No clips yet.</div></div>
+    <div id="clips" class="grid"><div class="empty" data-i18n="noClips">No clips yet.</div></div>
   </section>
 
   <section class="card">
-    <h2>Crop <span id="ch" class="dim">-</span></h2>
+    <h2><span data-i18n="cropHeading">Crop</span> <span id="ch" class="dim">-</span></h2>
     <div class="rectrow">
       <div class="previewwrap">
         <canvas id="preview" width="640" height="360"></canvas>
-        <div id="nopreview" class="nopreview">no frame yet</div>
+        <div id="nopreview" class="nopreview" data-i18n="noFrame">no frame yet</div>
       </div>
       <div class="rectinputs">
         <fieldset class="webcam">
-          <legend>Webcam (top)</legend>
+          <legend data-i18n="webcamTop">Webcam (top)</legend>
           <label>x <input id="wx" type="number" step="1" min="0" max="100"></label>
           <label>y <input id="wy" type="number" step="1" min="0" max="100"></label>
           <label>w <input id="ww" type="number" step="1" min="1" max="100"></label>
           <label>h <input id="wh" type="number" step="1" min="1" max="100"></label>
         </fieldset>
         <fieldset class="gameplay">
-          <legend>Gameplay (bottom)</legend>
+          <legend data-i18n="gameplayBottom">Gameplay (bottom)</legend>
           <label>x <input id="gx" type="number" step="1" min="0" max="100"></label>
           <label>y <input id="gy" type="number" step="1" min="0" max="100"></label>
           <label>w <input id="gw" type="number" step="1" min="1" max="100"></label>
           <label>h <input id="gh" type="number" step="1" min="1" max="100"></label>
         </fieldset>
         <fieldset class="subtitle" id="subtitlefield">
-          <legend>Subtitle</legend>
-          <label>language
+          <legend data-i18n="subtitleLegend">Subtitle</legend>
+          <label><span data-i18n="languageLabel">language</span>
             <select id="sublang">
-              <option value="">Auto-detect</option>
-              <option value="en">English</option>
-              <option value="zh">Chinese</option>
-              <option value="id">Indonesian</option>
-              <option value="ja">Japanese</option>
-              <option value="ar">Arabic</option>
+              <option value="" data-i18n="autoDetect">Auto-detect</option>
+              <option value="en" data-i18n="langEnglish">English</option>
+              <option value="zh" data-i18n="langChinese">Chinese</option>
+              <option value="id" data-i18n="langIndonesian">Indonesian</option>
+              <option value="ja" data-i18n="langJapanese">Japanese</option>
+              <option value="ar" data-i18n="langArabic">Arabic</option>
             </select>
           </label>
           <label>y % <input id="suby" type="number" step="1" min="0" max="100"></label>
-          <label>size <input id="subsize" type="number" step="1" min="20" max="200"></label>
+          <label><span data-i18n="sizeLabel">size</span> <input id="subsize" type="number" step="1" min="20" max="200"></label>
           <button id="subtogg" type="button">Subtitle: ON</button>
-          <button id="savesub">Save subtitle</button>
+          <button id="savesub" data-i18n="saveSubtitle">Save subtitle</button>
         </fieldset>
-        <div id="subtitlelocked" class="subtitlelocked" hidden>Subtitle dinonaktifkan di versi Android agar pemotongan klip cepat, ringan, dan hemat RAM.</div>
+        <div id="subtitlelocked" class="subtitlelocked" hidden data-i18n="subtitleAndroidNote">Subtitles are disabled in the Android version to keep clipping fast, light, and RAM-efficient.</div>
         <div class="rectactions">
-          <button id="save">Save crop</button>
-          <button id="refresh">Grab frame</button>
+          <button id="save" data-i18n="saveCrop">Save crop</button>
+          <button id="refresh" data-i18n="grabFrame">Grab frame</button>
         </div>
-        <button type="button" class="hint hintlink" data-guide="crop">Drag a box to move it or drag a corner to resize it. Green = webcam, blue = gameplay.
+        <button type="button" class="hint hintlink" data-guide="crop" data-i18n="cropHint">Drag a box to move it or drag a corner to resize it. Green = webcam, blue = gameplay.
           Values are percent of the source frame. Subtitle: y % of output height, size in px.
           Click Grab frame once the stream is running to calibrate.</button>
       </div>
@@ -91,13 +95,13 @@
   </section>
 
   <section class="card">
-    <h2>Log</h2>
+    <h2 data-i18n="logHeading">Log</h2>
     <pre id="log"></pre>
   </section>
 </main>
-<dialog id="guide" aria-label="Guide">
-  <form method="dialog" class="guideclose"><button aria-label="Close">&times;</button></form>
-  <section data-panel="url">
+<dialog id="guide" aria-label="Guide" data-i18n-aria="guideLabel">
+  <form method="dialog" class="guideclose"><button aria-label="Close" data-i18n-aria="closeLabel">&times;</button></form>
+  <section data-panel="url" data-i18n-html="guideUrl">
     <h3>How to get a live stream URL</h3>
     <ol>
       <li>Open the live stream you want to clip on youtube.com or in the YouTube app.</li>
@@ -109,7 +113,7 @@
       If Share is unavailable, copy the video page URL from the browser address bar.
       Use the video/live URL, not the channel URL. A finished replay works too when available.</p>
   </section>
-  <section data-panel="crop" hidden>
+  <section data-panel="crop" hidden data-i18n-html="guideCrop">
     <h3>How to set crop and framing</h3>
     <ol>
       <li>Start a stream or open a replay, then click <b>Grab frame</b>. For replays the preview is the video thumbnail.</li>
@@ -125,27 +129,50 @@
     </ol>
   </section>
 </dialog>
-<dialog id="videosettings" aria-label="Video Settings">
-  <form method="dialog" class="guideclose"><button aria-label="Close">&times;</button></form>
-  <h3>Video Settings</h3>
+<dialog id="videosettings" aria-label="Video Settings" data-i18n-aria="videoSettings">
+  <form method="dialog" class="guideclose"><button aria-label="Close" data-i18n-aria="closeLabel">&times;</button></form>
+  <h3 data-i18n="videoSettings">Video Settings</h3>
   <p id="devicespec" class="hint"></p>
   <div class="settingrow">
-    <label for="vres">Resolusi Output</label>
+    <label for="vres" data-i18n="outputResolution">Output Resolution</label>
     <select id="vres"></select>
-    <div id="vresinfo" class="settinghint"></div>
   </div>
   <div class="settingrow">
-    <label for="vpreset">Encoder / Preset Kecepatan</label>
+    <label for="vpreset" data-i18n="encoderPresetLabel">Encoder / Speed Preset</label>
     <select id="vpreset"></select>
-    <div id="vpresetinfo" class="settinghint"></div>
   </div>
-  <p class="hint">Subtitle dinonaktifkan di versi Android agar pemotongan klip cepat, ringan, dan hemat RAM.</p>
+  <p id="videoSubtitleNote" class="hint" data-i18n="subtitleAndroidNote">Subtitles are disabled in the Android version to keep clipping fast, light, and RAM-efficient.</p>
   <div class="rectactions">
-    <button id="savevideo" type="button" class="primary">Simpan</button>
-    <button id="cancelvideo" type="button">Batal</button>
+    <button id="savevideo" type="button" class="primary" data-i18n="save">Save</button>
+    <button id="cancelvideo" type="button" data-i18n="cancel">Cancel</button>
   </div>
+  <p class="settinglink">
+    <a href="#sysreq" id="sysreqlink" role="button" aria-expanded="false" aria-controls="sysreq" data-i18n="systemRequirementsLink">System requirements (PC &amp; Android)</a>
+  </p>
+  <section id="sysreq" class="sysreq" hidden aria-label="System Requirements" data-i18n-aria="systemRequirementsTitle" data-i18n-html="systemRequirements">
+    <h4>System Requirements</h4>
+    <div class="sysreqblock">
+      <h5>PC (Windows / Linux)</h5>
+      <ul>
+        <li>Windows 10/11 64-bit, or Linux 64-bit (glibc 2.28+; Ubuntu 20.04+ / Debian 11+).</li>
+        <li>Python 3.12, FFmpeg, and yt-dlp are bundled in the portable build — no separate install needed.</li>
+        <li>GPU optional: NVENC is used when available; automatic fallback to libx264/openh264/mpeg4.</li>
+        <li>Multilingual subtitles (faster-whisper) available; the model downloads on the first subtitled clip.</li>
+      </ul>
+    </div>
+    <div class="sysreqblock">
+      <h5>Android</h5>
+      <ul>
+        <li>Android 7.0+ (API 24), arm64-v8a or armeabi-v7a (install the APK matching your phone's ABI).</li>
+        <li>Output resolution: 540p min. RAM 3 GB / Android 8+; 720p min. RAM 4 GB / Android 9+; 1080p min. RAM 6 GB / Android 10+.</li>
+        <li>Encoder preset: Auto &amp; Ultrafast min. RAM 3 GB; Veryfast min. RAM 4 GB; Faster min. RAM 6 GB.</li>
+        <li>Subtitles are disabled on Android. Clips are saved automatically to the Movies/ClipTool gallery album.</li>
+      </ul>
+    </div>
+  </section>
 </dialog>
 <!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
-<script src="/static/app.js?v=12"></script>
+<script src="/static/i18n.js?v=2"></script>
+<script src="/static/app.js?v=16"></script>
 </body>
 </html>
