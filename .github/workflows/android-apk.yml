@@ -2,8 +2,7 @@ name: Android APK
 
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
+  workflow_call:
 
 permissions:
   contents: read
@@ -28,6 +27,10 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # The default package list includes the removed legacy `tools`
+          # package, which makes sdkmanager fail on current cmdline-tools.
+          packages: platform-tools
 
       - name: Install Android platform 35 and build-tools 35
         run: |

@@ -151,13 +151,18 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 ## 5. Workflow CI
 
 [`.github/workflows/android-apk.yml`](../.github/workflows/android-apk.yml):
-- Trigger `workflow_dispatch` dan push tag `v*`.
+- Trigger `workflow_dispatch` dan `workflow_call` (dipanggil dari [`release.yml`](../.github/workflows/release.yml) saat tag `v*`).
 - Runner `ubuntu-latest`.
-- Setup JDK 17 Temurin, Python 3.11, Android SDK (`android-actions/setup-android@v3`) + `platforms;android-35`, `build-tools;35.0.0`, `platform-tools`.
+- Setup JDK 17 Temurin, Python 3.11, Android SDK (`android-actions/setup-android@v3` dengan `packages: platform-tools` agar tidak meminta paket `tools` yang sudah dihapus) + `platforms;android-35`, `build-tools;35.0.0`, `platform-tools`.
 - Cache Gradle (`~/.gradle/caches`, `~/.gradle/wrapper`) dan pip (`~/.cache/pip`).
 - Build **release** jika `CLIPTOOL_KEYSTORE_BASE64` tersedia (validasi password/alias/base64-decode ke file sementara, set `CLIPTOOL_KEYSTORE_PATH`), selain itu build **debug**.
 - Selalu menjalankan `./gradlew testDebugUnitTest` lalu `assembleRelease`/`assembleDebug`.
 - Menyalin output flavor menjadi `ClipTool-android-arm64-v8a.apk` dan `ClipTool-android-armeabi-v7a.apk`, lalu upload sebagai artefak.
+
+[`.github/workflows/release.yml`](../.github/workflows/release.yml):
+- Job `android` memanggil `android-apk.yml` sehingga satu tag `v*` membangun Windows, Linux, dan kedua APK sekaligus.
+- Job `release` mengunggah ke GitHub Release: `ClipTool-windows-x64.zip`, `ClipTool-linux-x64.tar.gz`, `ClipTool-android-arm64-v8a.apk`, `ClipTool-android-armeabi-v7a.apk`, `install.sh`, dan `SHA256SUMS` (mencakup keempat build + installer).
+- [`packaging/build.py`](../packaging/build.py) memakai alias rolling `latest` BtbN FFmpeg Builds (`ffmpeg-n8.1-latest-*`) karena tag autobuild lama dihapus upstream; checksum tetap diverifikasi dari `latest/checksums.sha256`.
 
 ---
 

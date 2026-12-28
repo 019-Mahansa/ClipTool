@@ -49,8 +49,12 @@ jobs:
           path: dist/${{ matrix.artifact }}
           if-no-files-found: error
 
+  android:
+    uses: ./.github/workflows/android-apk.yml
+    secrets: inherit
+
   release:
-    needs: build
+    needs: [build, android]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -63,7 +67,9 @@ jobs:
         run: |
           cp packaging/install.sh release/
           cd release
-          sha256sum ClipTool-windows-x64.zip ClipTool-linux-x64.tar.gz install.sh > SHA256SUMS
+          sha256sum ClipTool-windows-x64.zip ClipTool-linux-x64.tar.gz \
+            ClipTool-android-arm64-v8a.apk ClipTool-android-armeabi-v7a.apk \
+            install.sh > SHA256SUMS
           cat SHA256SUMS
       - uses: softprops/action-gh-release@v2
         with:

@@ -32,12 +32,14 @@ PY_ASSETS = {
 }
 PY_BASE = f"https://github.com/astral-sh/python-build-standalone/releases/download/{PY_TAG}"
 
-FF_TAG = "autobuild-2026-12-02-15-56"
+# BtbN rotates old autobuild releases, so use the rolling `latest` release
+# aliases instead of a pinned autobuild tag that can disappear.
+FF_RELEASE = "latest"
 FF_ASSETS = {
-    "windows": "ffmpeg-n8.1.4-win64-gpl-8.1.zip",
-    "linux": "ffmpeg-n8.1.4-linux64-gpl-8.1.tar.xz",
+    "windows": "ffmpeg-n8.1-latest-win64-gpl-8.1.zip",
+    "linux": "ffmpeg-n8.1-latest-linux64-gpl-8.1.tar.xz",
 }
-FF_BASE = f"https://github.com/BtbN/FFmpeg-Builds/releases/download/{FF_TAG}"
+FF_BASE = f"https://github.com/BtbN/FFmpeg-Builds/releases/download/{FF_RELEASE}"
 
 SOURCE_ITEMS = ["app.py", "core", "static", "LICENSE", "README.md", "README.id.md"]
 
