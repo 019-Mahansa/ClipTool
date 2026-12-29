@@ -56,6 +56,7 @@ jobs:
   release:
     needs: [build, android]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -71,7 +72,96 @@ jobs:
             ClipTool-android-arm64-v8a.apk ClipTool-android-armeabi-v7a.apk \
             install.sh > SHA256SUMS
           cat SHA256SUMS
-      - uses: softprops/action-gh-release@v2
-        with:
-          files: release/*
-          generate_release_notes: true
+      - name: Publish GitHub release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+
+          expected=(
+            ClipTool-windows-x64.zip
+            ClipTool-linux-x64.tar.gz
+            ClipTool-android-arm64-v8a.apk
+            ClipTool-android-armeabi-v7a.apk
+            install.sh
+            SHA256SUMS
+          )
+          assets=()
+          for name in "${expected[@]}"; do
+            test -f "release/$name" || { echo "Missing release/$name" >&2; exit 1; }
+            assets+=("release/$name")
+          done
+
+          # Retry GitHub API calls that fail transiently (5xx/HTML responses).
+          retry() {
+            local attempt=1 max=5 delay=20
+            while true; do
+              if "$@"; then
+                return 0
+              fi
+              if (( attempt >= max )); then
+                echo "Command failed after $max attempts: $*" >&2
+                return 1
+              fi
+              echo "Attempt $attempt/$max failed; retrying in ${delay}s..." >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+
+          ensure_release() {
+            local attempt=1 max=5 delay=20
+            while true; do
+              if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+                echo "Using existing release $TAG"
+                return 0
+              fi
+              if gh release create "$TAG" --draft --generate-notes \
+                  --title "$TAG" --verify-tag; then
+                echo "Created draft release $TAG"
+                return 0
+              fi
+              if gh release view "$TAG" --json isDraft >/dev/null 2>&1; then
+                echo "Using existing release $TAG"
+                return 0
+              fi
+              if (( attempt >= max )); then
+                echo "Could not create release $TAG after $max attempts" >&2
+                return 1
+              fi
+              echo "Could not create release; retrying in ${delay}s..." >&2
+              sleep "$delay"
+              attempt=$((attempt + 1))
+              delay=$((delay * 2))
+            done
+          }
+
+          verify_assets() {
+            local listing name
+            listing="$(gh release view "$TAG" --json assets \
+              --jq '.assets[] | "\(.name)\t\(.size)"')" || return 1
+            for name in "${expected[@]}"; do
+              local size
+              size="$(stat -c %s "release/$name")"
+              if ! grep -Fxq "${name}"$'\t'"${size}" <<<"$listing"; then
+                echo "Asset missing or size mismatch: $name (expected $size bytes)" >&2
+                return 1
+              fi
+            done
+            echo "Verified all ${#expected[@]} release assets"
+          }
+
+          ensure_release
+          retry gh release upload "$TAG" "${assets[@]}" --clobber
+          retry verify_assets
+
+          is_draft="$(retry gh release view "$TAG" --json isDraft --jq .isDraft)"
+          if [ "$is_draft" = "true" ]; then
+            retry gh release edit "$TAG" --draft=false --latest
+          else
+            echo "Release $TAG is already published; assets verified"
+          fi
