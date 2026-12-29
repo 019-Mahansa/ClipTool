@@ -249,3 +249,62 @@ def test_render_uses_resolution_and_preset_render_opts(tmp_path, monkeypatch):
     filter_complex = cmd[cmd.index("-filter_complex") + 1]
     assert "pad=720:1280:0:0:black" in filter_complex
     assert "ultrafast" in cmd
+
+
+def test_encoder_probe_uses_rawvideo_not_lavfi(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIPTOOL_CLIPS_DIR", str(tmp_path))
+    seen = []
+
+    class Result:
+        returncode = 0
+        stdout = ""
+        stderr = ""
+
+    def fake_run(cmd, cwd=None, timeout=None):
+        seen.append(cmd)
+        probe_path = Path(cmd[cmd.index("-i") + 1])
+        assert probe_path.exists()
+        assert probe_path.stat().st_size == 64 * 64 * 3 // 2
+        assert probe_path.parent.parent == tmp_path
+        return Result()
+
+    clipper._probe_cache.clear()
+    clipper._probe_errors.clear()
+    try:
+        monkeypatch.setattr(clipper.runtime, "run_media", fake_run)
+        assert clipper.encoder_works("libx264") is True
+        assert seen
+        cmd = seen[0]
+        assert "lavfi" not in cmd
+        assert cmd[cmd.index("-f") + 1] == "rawvideo"
+        assert cmd[cmd.index("-pix_fmt") + 1] == "yuv420p"
+        assert list(tmp_path.glob("cliptool-probe-*")) == []
+    finally:
+        clipper._probe_cache.clear()
+        clipper._probe_errors.clear()
+
+
+def test_render_no_encoder_reports_probe_error(tmp_path, monkeypatch):
+    monkeypatch.setenv("CLIPTOOL_CLIPS_DIR", str(tmp_path))
+    (tmp_path / "seg_000000.ts").write_bytes(b"")
+
+    class Result:
+        returncode = 1
+        stdout = ""
+        stderr = "Unknown encoder 'libx264'"
+
+    clipper._probe_cache.clear()
+    clipper._probe_errors.clear()
+    try:
+        monkeypatch.setattr(
+            clipper.runtime, "run_media",
+            lambda cmd, cwd=None, timeout=None: Result())
+        monkeypatch.setattr(clipper, "_probe_size", lambda *args: (1920, 1080))
+        monkeypatch.setattr(clipper, "_has_audio", lambda path: False)
+        assert clipper.video_encoders() == []
+        with pytest.raises(RuntimeError, match="libx264: Unknown encoder"):
+            clipper.render(["seg_000000.ts"], tmp_path / "out.mp4", {},
+                           tmp_path, log=lambda msg: None)
+    finally:
+        clipper._probe_cache.clear()
+        clipper._probe_errors.clear()

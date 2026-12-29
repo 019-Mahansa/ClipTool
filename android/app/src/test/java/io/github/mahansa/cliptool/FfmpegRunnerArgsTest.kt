@@ -1,6 +1,7 @@
 package io.github.mahansa.cliptool
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FfmpegRunnerArgsTest {
@@ -33,16 +34,18 @@ class FfmpegRunnerArgsTest {
     }
 
     @Test
-    fun leavesLavfiAndAbsolutePathsAlone() {
+    fun leavesRawvideoProbeAndAbsolutePathsAlone() {
         val args = arrayOf(
-            "ffmpeg", "-hide_banner", "-loglevel", "error",
-            "-f", "lavfi", "-i", "nullsrc=s=256x256:d=0.1",
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "64x64",
+            "-r", "1", "-i", "/cache/probe.yuv", "-frames:v", "1",
             "-c:v", "libx264", "-f", "null", "-",
         )
         assertArrayEquals(
             arrayOf(
-                "-hide_banner", "-loglevel", "error",
-                "-f", "lavfi", "-i", "nullsrc=s=256x256:d=0.1",
+                "-y", "-hide_banner", "-loglevel", "error",
+                "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "64x64",
+                "-r", "1", "-i", "/cache/probe.yuv", "-frames:v", "1",
                 "-c:v", "libx264", "-f", "null", "-",
             ),
             FfmpegRunner.resolveArgs(args, "/work"),
@@ -93,5 +96,15 @@ class FfmpegRunnerArgsTest {
             ),
             FfmpegRunner.resolveArgs(render, "/work"),
         )
+    }
+
+    @Test
+    fun formatThrowableIncludesCauseChainAndRootTrace() {
+        val root = UnsatisfiedLinkError("dlopen failed: library \"libavcodec.so\" not found")
+        val wrapped = Error("FFmpegKit failed to start on brand:test.", root)
+        val text = FfmpegRunner.formatThrowable(wrapped)
+        assertTrue(text.contains("FFmpegKit failed to start on brand:test."))
+        assertTrue(text.contains("Caused by: java.lang.UnsatisfiedLinkError: dlopen failed"))
+        assertTrue(text.contains("formatThrowableIncludesCauseChainAndRootTrace"))
     }
 }

@@ -78,6 +78,46 @@ function flashError(message) {
   setTimeout(() => { if (clientError === original) clientError = ""; }, 5000);
 }
 
+let copyLogTimer = null;
+
+async function copyLogs() {
+  const button = $("copylog");
+  const text = $("log").textContent || "";
+  let copied = false;
+  try {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    }
+  } catch (_) {
+    copied = false;
+  }
+  if (!copied) {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.opacity = "0";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, area.value.length);
+    try {
+      copied = document.execCommand("copy");
+    } catch (_) {
+      copied = false;
+    }
+    area.remove();
+  }
+  if (!button) return;
+  clearTimeout(copyLogTimer);
+  button.textContent = t(copied ? "logCopied" : "copyLogFailed");
+  copyLogTimer = setTimeout(() => {
+    button.textContent = t("copyLog");
+  }, 1600);
+}
+
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (ch) => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
@@ -429,6 +469,7 @@ function render(state) {
   const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 20;
   log.textContent = state.logs.join("\n");
   if (atBottom) log.scrollTop = log.scrollHeight;
+  $("copylog").disabled = !state.logs.length;
   $("start").disabled = ["starting", "live", "vod"].includes(state.status);
   $("stop").disabled = ["idle", "error", "done"].includes(state.status);
 
@@ -742,6 +783,8 @@ try {
 } catch {
   // ignore invalid share query
 }
+
+$("copylog").onclick = copyLogs;
 
 const es = new EventSource("/api/events");
 es.onmessage = (ev) => render(JSON.parse(ev.data));

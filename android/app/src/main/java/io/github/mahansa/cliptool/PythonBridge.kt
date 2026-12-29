@@ -348,28 +348,56 @@ internal object FfmpegRunner {
                 .toString()
         } catch (t: Throwable) {
             Log.e(TAG, "media command failed", t)
-            errorJson(t.message ?: t.javaClass.simpleName)
+            errorJson(formatThrowable(t))
         }
     }
 
     fun start(args: Array<String>, cwd: String?, logPath: String?): MediaProcessHandle {
+        val handle = MediaProcessHandle(logPath)
         if (args.isEmpty()) {
-            val handle = MediaProcessHandle(logPath)
             handle.complete(1)
             return handle
         }
-        val resolved = resolveArgs(args, cwd)
-        val handle = MediaProcessHandle(logPath)
-        val session = FFmpegKit.executeWithArgumentsAsync(
-            resolved,
-            FFmpegSessionCompleteCallback { s ->
-                handle.complete(s.returnCode?.value ?: 1)
-            },
-            LogCallback { log -> handle.appendLog(log.message ?: "") },
-            StatisticsCallback { },
-        )
-        handle.attachSession(session)
-        return handle
+        return try {
+            val resolved = resolveArgs(args, cwd)
+            val session = FFmpegKit.executeWithArgumentsAsync(
+                resolved,
+                FFmpegSessionCompleteCallback { s ->
+                    handle.complete(s.returnCode?.value ?: 1)
+                },
+                LogCallback { log -> handle.appendLog(log.message ?: "") },
+                StatisticsCallback { },
+            )
+            handle.attachSession(session)
+            handle
+        } catch (t: Throwable) {
+            Log.e(TAG, "ffmpeg start failed", t)
+            handle.appendLog(formatThrowable(t))
+            handle.complete(1)
+            handle
+        }
+    }
+
+    /** Flatten an exception chain (message + root stack trace) for logs/JSON. */
+    fun formatThrowable(t: Throwable): String {
+        val chain = ArrayList<Throwable>()
+        val seen = java.util.IdentityHashMap<Throwable, Boolean>()
+        var current: Throwable? = t
+        while (current != null && chain.size < 8 && !seen.containsKey(current)) {
+            seen[current] = true
+            chain.add(current)
+            current = current.cause
+        }
+        val summary = StringBuilder()
+        chain.forEachIndexed { index, error ->
+            if (index > 0) summary.append("\nCaused by: ")
+            summary.append(error.javaClass.name)
+            val message = error.message
+            if (!message.isNullOrBlank()) summary.append(": ").append(message)
+        }
+        val trace = chain.last().stackTraceToString().take(2000)
+        if (trace.isNotBlank()) summary.append("\n").append(trace)
+        return summary.toString()
     }
 
     internal fun resolveArgs(args: Array<String>, cwd: String?): Array<String> {

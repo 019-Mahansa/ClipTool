@@ -1,7 +1,10 @@
 """Render vertical 9:16 clips: facecam on top, gameplay below."""
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess  # kept so tests/integrations can monkeypatch clipper.subprocess
+import tempfile
 import threading
 from pathlib import Path
 
@@ -47,6 +50,7 @@ _ENCODERS: list[tuple[str, list[str]]] = [
 ]
 
 _probe_cache: dict[str, bool] = {}
+_probe_errors: dict[str, str] = {}
 _probe_lock = threading.Lock()
 
 
@@ -87,27 +91,76 @@ def _encoder_candidates(preset: str | None = None) -> list[tuple[str, list[str]]
     return candidates
 
 
+def _probe_base_dir() -> str | None:
+    """Writable directory for temporary probe files (cache on Android)."""
+    for key in ("CLIPTOOL_CLIPS_DIR", "CLIPTOOL_DATA_DIR", "CLIPTOOL_BUFFER_DIR"):
+        value = os.environ.get(key)
+        if value:
+            try:
+                Path(value).mkdir(parents=True, exist_ok=True)
+                return value
+            except OSError:
+                continue
+    return None
+
+
 def encoder_works(name: str) -> bool:
     """True if the encoder can actually be used, not just listed.
 
     `ffmpeg -encoders` still lists h264_nvenc even without an NVIDIA GPU/driver,
-    so the encoder must be tried on one frame. The result is cached.
+    so the encoder must be tried on one frame. The probe feeds a tiny rawvideo
+    file because Android FFmpeg builds disable the lavfi input device. The
+    result is cached, and the last failure reason is kept for error reporting.
     """
     with _probe_lock:
         if name in _probe_cache:
             return _probe_cache[name]
+    ok = False
+    error = ""
+    tmp_dir: Path | None = None
     try:
+        base = _probe_base_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="cliptool-probe-", dir=base))
+        probe_file = tmp_dir / "probe.yuv"
+        # One 64x64 yuv420p frame (neutral grey).
+        probe_file.write_bytes(bytes([128]) * (64 * 64 * 3 // 2))
+        probe_args = ["-c:v", name]
+        if name == "h264_mediacodec":
+            probe_args += ["-b:v", "8M"]
         res = runtime.run_media(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error",
-             "-f", "lavfi", "-i", "nullsrc=s=256x256:d=0.1",
-             "-c:v", name, "-f", "null", "-"],
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+             "-f", "rawvideo", "-pix_fmt", "yuv420p", "-s", "64x64",
+             "-r", "1", "-i", str(probe_file), "-frames:v", "1",
+             *probe_args, "-f", "null", "-"],
             timeout=30)
         ok = res.returncode == 0
-    except Exception:
+        if not ok:
+            error = (res.stderr or res.stdout or "ffmpeg failed").strip()[-400:]
+    except Exception as exc:
         ok = False
+        error = str(exc) or exc.__class__.__name__
+    finally:
+        if tmp_dir is not None:
+            shutil.rmtree(tmp_dir, ignore_errors=True)
     with _probe_lock:
         _probe_cache[name] = ok
+        if ok:
+            _probe_errors.pop(name, None)
+        else:
+            _probe_errors[name] = error or "ffmpeg failed"
     return ok
+
+
+def _probe_error_summary(preset: str | None = None) -> str:
+    """Compact per-encoder failure reasons, for the no-encoder error message."""
+    parts: list[str] = []
+    for name, _ in _encoder_candidates(preset):
+        error = _probe_errors.get(name)
+        if not error:
+            continue
+        last_line = error.strip().splitlines()[-1] if error.strip() else error
+        parts.append(f"{name}: {last_line[-160:]}")
+    return "; ".join(parts)
 
 
 def video_encoders(preset: str | None = None) -> list[list[str]]:
@@ -299,7 +352,11 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
     if not encoders:
         list_file.unlink(missing_ok=True)
         (workdir / f"sub_{stem}.ass").unlink(missing_ok=True)
-        raise RuntimeError("no usable video encoder; check your ffmpeg install")
+        detail = _probe_error_summary(preset if render_opts is not None else None)
+        message = "no usable video encoder; check your ffmpeg install"
+        if detail:
+            message += f" ({detail})"
+        raise RuntimeError(message)
 
     last_error = ""
     for enc in encoders:

@@ -100,6 +100,11 @@ android {
     }
 
     packaging {
+        // Extract native libraries on install so FFmpegKit's transitive
+        // .so dependencies resolve from nativeLibraryDir on every device.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf(
                 "META-INF/DEPENDENCIES",

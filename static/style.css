@@ -260,6 +260,9 @@ dialog .hint { margin-top: 12px; }
 .guideclose { display: flex; justify-content: flex-end; margin: 0 0 4px; }
 .guideclose button { padding: 2px 9px; color: var(--dim); }
 
+.logcard .sectionhead { justify-content: space-between; margin-bottom: 12px; }
+.logcard .sectionhead h2 { margin: 0; }
+
 pre#log {
   margin: 0;
   max-height: 220px;
