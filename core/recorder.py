@@ -33,7 +33,7 @@ def _extract_info_inprocess(url: str, opts: dict) -> dict:
         with yt_dlp.YoutubeDL(opts) as ydl:
             info = ydl.extract_info(url, download=False)
     except Exception as exc:
-        raise RuntimeError(str(exc)[-500:] or "yt-dlp failed") from exc
+        raise RuntimeError(runtime.error_excerpt(str(exc), 800) or "yt-dlp failed") from exc
     if not isinstance(info, dict):
         raise RuntimeError("yt-dlp failed")
     return info
@@ -48,7 +48,7 @@ def resolve(url: str) -> dict:
         [*YTDLP, "-J", "--no-warnings", "--no-playlist", url],
         capture_output=True, text=True, timeout=120)
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "yt-dlp failed")
+        raise RuntimeError(runtime.error_excerpt(res.stderr or "", 800) or "yt-dlp failed")
     info = json.loads(res.stdout)
     return _resolve_payload(info)
 
@@ -73,7 +73,7 @@ def _stream_urls(url: str) -> list[str]:
          "-f", "bv*+ba/b", url],
         capture_output=True, text=True, timeout=120)
     if res.returncode != 0:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "failed to get stream URL")
+        raise RuntimeError(runtime.error_excerpt(res.stderr or "", 800) or "failed to get stream URL")
     urls = [line.strip() for line in res.stdout.splitlines() if line.strip()]
     if not urls:
         raise RuntimeError("empty stream URL")
@@ -106,7 +106,7 @@ def download_section(url: str, start: float, end: float, out: Path) -> Path:
         capture_output=True, text=True, timeout=600)
     path = _section_path(out)
     if res.returncode != 0 or path is None:
-        raise RuntimeError((res.stderr or "").strip()[-500:] or "failed to download video section")
+        raise RuntimeError(runtime.error_excerpt(res.stderr or "", 800) or "failed to download video section")
     return path
 
 
@@ -135,7 +135,7 @@ def _download_section_inprocess(url: str, start: float, end: float,
             ydl.download([url])
     except Exception as exc:
         raise RuntimeError(
-            f"failed to download video section: {str(exc)[-500:]}") from exc
+            f"failed to download video section: {runtime.error_excerpt(str(exc), 800)}") from exc
     path = _section_path(out)
     if path is None:
         raise RuntimeError("failed to download video section")
@@ -160,7 +160,7 @@ def _download_section_android(url: str, start: float, end: float,
             info = ydl.extract_info(url, download=False)
     except Exception as exc:
         raise RuntimeError(
-            f"failed to resolve replay stream: {str(exc)[-500:]}") from exc
+            f"failed to resolve replay stream: {runtime.error_excerpt(str(exc), 800)}") from exc
     if not isinstance(info, dict):
         raise RuntimeError("failed to resolve replay stream")
 
@@ -190,10 +190,10 @@ def _download_section_android(url: str, start: float, end: float,
         res = runtime.run_media(cmd, timeout=600)
     except Exception as exc:
         raise RuntimeError(
-            f"failed to download video section: {str(exc)[-500:]}") from exc
+            f"failed to download video section: {runtime.error_excerpt(str(exc), 800)}") from exc
     path = _section_path(out)
     if res.returncode != 0 or path is None:
-        detail = (res.stderr or res.stdout or "").strip()[-500:]
+        detail = runtime.error_excerpt(res.stderr or res.stdout or "", 800)
         raise RuntimeError(detail or "failed to download video section")
     return path
 

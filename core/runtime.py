@@ -24,6 +24,23 @@ class MediaResult:
     stderr: str = ""
 
 
+def error_excerpt(text: str, limit: int = 800) -> str:
+    """Keep both ends of a long error message.
+
+    Stack traces start with the exception and cause chain and end with the
+    native load failure.  Keeping only the tail hides the root cause, while
+    keeping only the head hides where loading failed.
+    """
+    text = text.strip()
+    if len(text) <= limit:
+        return text
+    marker = "\n...\n"
+    keep = max(limit - len(marker), 2)
+    head = keep // 2
+    tail = keep - head
+    return text[:head].rstrip() + marker + text[-tail:].lstrip()
+
+
 _media_runner: Callable[[list[str], str | None, float | None], Any] | None = None
 _async_media_starter: Callable[[list[str], str | None, str | None], Any] | None = None
 _media_callback: Callable[[dict, Path], Any] | None = None

@@ -2,13 +2,13 @@ package io.github.mahansa.cliptool
 
 import android.content.Context
 import android.util.Log
-import com.arthenica.ffmpegkit.FFmpegKit
-import com.arthenica.ffmpegkit.FFmpegSession
-import com.arthenica.ffmpegkit.FFmpegSessionCompleteCallback
-import com.arthenica.ffmpegkit.FFprobeKit
-import com.arthenica.ffmpegkit.FFprobeSessionCompleteCallback
-import com.arthenica.ffmpegkit.LogCallback
-import com.arthenica.ffmpegkit.StatisticsCallback
+import com.antonkarpenko.ffmpegkit.FFmpegKit
+import com.antonkarpenko.ffmpegkit.FFmpegSession
+import com.antonkarpenko.ffmpegkit.FFmpegSessionCompleteCallback
+import com.antonkarpenko.ffmpegkit.FFprobeKit
+import com.antonkarpenko.ffmpegkit.FFprobeSessionCompleteCallback
+import com.antonkarpenko.ffmpegkit.LogCallback
+import com.antonkarpenko.ffmpegkit.StatisticsCallback
 import com.chaquo.python.PyObject
 import com.chaquo.python.Python
 import com.chaquo.python.android.AndroidPlatform
@@ -328,7 +328,7 @@ internal object FfmpegRunner {
                 try {
                     when (val s = sessionRef.get()) {
                         is FFmpegSession -> FFmpegKit.cancel(s.sessionId)
-                        is com.arthenica.ffmpegkit.FFprobeSession ->
+                        is com.antonkarpenko.ffmpegkit.FFprobeSession ->
                             FFmpegKit.cancel(s.sessionId)
                     }
                 } catch (_: Throwable) {

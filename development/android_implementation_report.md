@@ -30,7 +30,7 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
 - Dua APK terpisah per ABI: `arm64-v8a` dan `armeabi-v7a`.
 - UI WebView memakai ulang aset `static/` yang sama dengan desktop.
 - Core Python dijalankan in-process via **Chaquopy 17.2.0 (Python 3.11)**; hanya dependensi pip `yt-dlp` (pure Python). Tanpa FastAPI/Pydantic/Uvicorn/faster-whisper/av/numpy di APK.
-- Media processing via **FFmpegKit 16KB GPL fork** (`io.github.jamaismagic.ffmpeg:ffmpeg-kit-main-full-gpl-16kb:6.1.4`, package `com.arthenica.ffmpegkit`) dengan dukungan `h264_mediacodec` + `libx264` + AAC.
+- Media processing via **FFmpegKit full-GPL** (`com.antonkarpenko:ffmpeg-kit-full-gpl:3.0.1`, package `com.antonkarpenko.ffmpegkit`) dengan dukungan `h264_mediacodec` + `libx264` + AAC + `libass`.
 - **Foreground Service** (`ClipToolService`) dengan wake lock, notifikasi status live, aksi Stop, dan penanganan timeout Android 14/15.
 - Klip otomatis tersimpan ke Galeri **`Movies/ClipTool`** via MediaStore (API 29+) atau MediaScanner (API 24–28), dengan notifikasi dan aksi buka video/folder.
 - **Share Intent** `ACTION_SEND` (`text/plain`) dan `ACTION_VIEW` YouTube otomatis mengisi input URL.
@@ -106,7 +106,7 @@ Laporan ini merangkum seluruh pekerjaan yang sudah diselesaikan untuk mengimplem
   - Task `stagePythonCore` (Sync) menyalin `core/*.py` ke `build/python-src/core`; semua task yang namanya mengandung `Python` bergantung padanya.
   - Aset `static/` langsung dijadikan assets APK.
   - Signing release dari env `CLIPTOOL_KEYSTORE_PATH`/`CLIPTOOL_KEYSTORE_PASSWORD`/`CLIPTOOL_KEY_ALIAS`/`CLIPTOOL_KEY_PASSWORD`, fallback debug signing untuk pengujian.
-  - Dependensi: `androidx.core:core-ktx:1.15.0` dan `ffmpeg-kit-main-full-gpl-16kb:6.1.4`.
+  - Dependensi: `androidx.core:core-ktx:1.15.0` dan `com.antonkarpenko:ffmpeg-kit-full-gpl:3.0.1`.
 - [`android/settings.gradle.kts`](../android/settings.gradle.kts), [`android/gradle.properties`](../android/gradle.properties) (`org.gradle.parallel=false` untuk menghindari error lock Kotlin compile), Gradle wrapper 8.9, `.gitignore`.
 
 ### Source Kotlin (`android/app/src/main/java/io/github/mahansa/cliptool/`)

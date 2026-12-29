@@ -135,10 +135,11 @@ def encoder_works(name: str) -> bool:
             timeout=30)
         ok = res.returncode == 0
         if not ok:
-            error = (res.stderr or res.stdout or "ffmpeg failed").strip()[-400:]
+            error = runtime.error_excerpt(
+                res.stderr or res.stdout or "ffmpeg failed", 1200)
     except Exception as exc:
         ok = False
-        error = str(exc) or exc.__class__.__name__
+        error = runtime.error_excerpt(str(exc) or exc.__class__.__name__, 1200)
     finally:
         if tmp_dir is not None:
             shutil.rmtree(tmp_dir, ignore_errors=True)
@@ -158,8 +159,7 @@ def _probe_error_summary(preset: str | None = None) -> str:
         error = _probe_errors.get(name)
         if not error:
             continue
-        last_line = error.strip().splitlines()[-1] if error.strip() else error
-        parts.append(f"{name}: {last_line[-160:]}")
+        parts.append(f"{name}: {runtime.error_excerpt(error, 400)}")
     return "; ".join(parts)
 
 
@@ -285,7 +285,8 @@ def _burn_subtitles(list_file: Path, workdir: Path, out_stem: str,
         cmd.append(str(wav))
         res = runtime.run_media(cmd)
         if res.returncode != 0:
-            raise RuntimeError((res.stderr or "").strip()[-300:] or "ffmpeg failed")
+            raise RuntimeError(runtime.error_excerpt(
+                res.stderr or "", 800) or "ffmpeg failed")
         words = transcribe(wav, opts.get("model", "small"), opts.get("language"))
         chunks = group_words(words)
         if not chunks:
@@ -365,8 +366,9 @@ def render(segments: list[str], out_path: Path, rects: dict, workdir: Path,
         res = runtime.run_media(cmd, cwd=workdir)
         if res.returncode == 0:
             break
-        last_error = (res.stderr or "").strip()[-800:]
-        log(f"encoder {enc[1]} failed, trying next: {last_error[-300:]}")
+        last_error = runtime.error_excerpt(res.stderr or "", 1600)
+        log(f"encoder {enc[1]} failed, trying next: "
+            f"{runtime.error_excerpt(last_error, 800)}")
         out_path.unlink(missing_ok=True)
     else:
         list_file.unlink(missing_ok=True)

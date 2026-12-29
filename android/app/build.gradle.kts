@@ -143,8 +143,8 @@ chaquopy {
 
 dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
-    // 16KB page-size compatible GPL FFmpeg fork (libx264 + MediaCodec + AAC).
-    implementation("io.github.jamaismagic.ffmpeg:ffmpeg-kit-main-full-gpl-16kb:6.1.4")
+    // 16KB-compatible full-GPL FFmpeg (libx264 + MediaCodec + AAC + libass).
+    implementation("com.antonkarpenko:ffmpeg-kit-full-gpl:3.0.1")
 
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")

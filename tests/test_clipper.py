@@ -141,6 +141,51 @@ def test_render_falls_back_to_next_encoder(tmp_path, monkeypatch):
     assert "libopenh264" in renders[1]
 
 
+def test_error_excerpt_keeps_start_and_end():
+    text = "Error: FFmpegKit failed to start\nCaused by: UnsatisfiedLinkError"
+    text += "x" * 2000 + "\nNativeLoader.loadLibrary(48)"
+    excerpt = clipper.runtime.error_excerpt(text, 500)
+    assert excerpt.startswith("Error: FFmpegKit failed to start")
+    assert "Caused by: UnsatisfiedLinkError" in excerpt
+    assert excerpt.endswith("NativeLoader.loadLibrary(48)")
+    assert "\n...\n" in excerpt
+    assert len(excerpt) <= 500
+
+
+def test_render_error_keeps_cause_chain_and_stack_tail(tmp_path, monkeypatch):
+    (tmp_path / "seg_000000.ts").write_bytes(b"")
+
+    class Result:
+        def __init__(self, returncode=0, stdout="", stderr=""):
+            self.returncode = returncode
+            self.stdout = stdout
+            self.stderr = stderr
+
+    detail = (
+        "java.lang.Error: FFmpegKit failed to start on brand:test.\n"
+        "Caused by: java.lang.UnsatisfiedLinkError: dlopen failed\n"
+        + "at com.antonkarpenko.ffmpegkit.NativeLoader.loadLibrary(48)\n" * 40
+        + "at com.antonkarpenko.ffmpegkit.NativeLoader.loadLibrary(48)"
+    )
+
+    def fake_run(cmd, **kwargs):
+        if cmd[0] == "ffprobe":
+            stream = cmd[cmd.index("-select_streams") + 1]
+            return Result(stdout="" if stream == "a" else "1920,1080")
+        return Result(1, stderr=detail)
+
+    monkeypatch.setattr(clipper.subprocess, "run", fake_run)
+    monkeypatch.setattr(clipper, "video_encoders", lambda: [["-c:v", "libx264"]])
+    with pytest.raises(RuntimeError) as exc:
+        clipper.render(["seg_000000.ts"], tmp_path / "out.mp4", {}, tmp_path,
+                       log=lambda msg: None)
+    message = str(exc.value)
+    assert "FFmpegKit failed to start" in message
+    assert "Caused by: java.lang.UnsatisfiedLinkError" in message
+    assert message.endswith("NativeLoader.loadLibrary(48)")
+    assert len(message) <= 1600
+
+
 def test_render_raises_when_all_encoders_fail(tmp_path, monkeypatch):
     (tmp_path / "seg_000000.ts").write_bytes(b"")
 

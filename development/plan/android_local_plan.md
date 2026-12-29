@@ -79,7 +79,7 @@ Penelusuran kode menunjukkan bahwa **tidak ada satu pun modul di `core/` yang me
 
 > [!IMPORTANT]
 > **Pemakaian `ffmpeg-kit` 16KB GPL untuk Android 15+**:
-> Karena `arthenica/ffmpeg-kit` resmi sudah diarsipkan dan Android 15+ mewajibkan kompatibilitas **16KB page size**, APK perlu memakai fork komunitas `ffmpeg-kit` GPL yang sudah mendukung 16KB (mis. `com.moizhassan.ffmpeg:ffmpeg-kit-16kb` / `io.github.minorlai:ffmpeg-kit-16kb` / `io.github.jamaismagic.ffmpeg`) atau build FFmpeg NDK mandiri. Secara lisensi ini **kompatibel** karena ClipTool sudah berlisensi **GPL-2.0**.
+> Karena `arthenica/ffmpeg-kit` resmi sudah diarsipkan dan Android 15+ mewajibkan kompatibilitas **16KB page size**, APK perlu memakai `ffmpeg-kit` GPL yang sudah mendukung 16KB (mis. `com.antonkarpenko:ffmpeg-kit-full-gpl` / `com.moizhassan.ffmpeg:ffmpeg-kit-16kb` / `io.github.minorlai:ffmpeg-kit-16kb`) atau build FFmpeg NDK mandiri. Secara lisensi ini **kompatibel** karena ClipTool sudah berlisensi **GPL-2.0**.
 
 > [!WARNING]
 > **Keterbatasan `yt-dlp` di dalam Chaquopy & Perubahan YouTube**:
