@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
@@ -22,7 +23,10 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -44,6 +48,14 @@ class MainActivity : Activity() {
     private var pendingSharedUrl: String? = null
     private var pendingFolderPath: String? = null
     @Volatile private var uiLanguage: String = "en"
+    private lateinit var updateBanner: LinearLayout
+    private lateinit var updateBannerTitle: TextView
+    private lateinit var updateBannerBody: TextView
+    private lateinit var updateBannerClose: Button
+    private lateinit var updateBannerUpdate: Button
+    private lateinit var updateBannerRelease: Button
+    private var pendingUpdateInfo: AppUpdateInfo? = null
+    private var updateCheckInFlight = false
 
     private val serviceConnection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
@@ -69,6 +81,7 @@ class MainActivity : Activity() {
         setContentView(R.layout.activity_main)
         setupEdgeToEdge()
         setupWebView()
+        setupUpdateBanner()
         requestRuntimePermissions()
         pendingSharedUrl = extractSharedUrl(intent)
         pendingFolderPath = intent.getStringExtra(MediaStoreHelper.EXTRA_SHOW_FOLDER_PATH)
@@ -91,6 +104,14 @@ class MainActivity : Activity() {
             pendingFolderPath = folderPath
             handleFolderPathIntent(intent)
         }
+        presentCachedUpdate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        presentCachedUpdate()
+        notifyPendingUpdate()
+        autoCheckForUpdate()
     }
 
     override fun onDestroy() {
@@ -102,6 +123,192 @@ class MainActivity : Activity() {
             bound = false
         }
         super.onDestroy()
+    }
+
+    private fun setupUpdateBanner() {
+        updateBanner = findViewById(R.id.update_banner)
+        updateBannerTitle = findViewById(R.id.update_banner_title)
+        updateBannerBody = findViewById(R.id.update_banner_body)
+        updateBannerClose = findViewById(R.id.update_banner_close)
+        updateBannerUpdate = findViewById(R.id.update_banner_update)
+        updateBannerRelease = findViewById(R.id.update_banner_release)
+        updateBannerClose.setOnClickListener {
+            pendingUpdateInfo?.let { AppUpdateManager.markDismissed(this, it.tag) }
+            hideUpdateBanner()
+        }
+        updateBannerRelease.setOnClickListener {
+            pendingUpdateInfo?.let { info ->
+                if (!AppUpdateManager.openReleasePage(this, info)) {
+                    Toast.makeText(
+                        this,
+                        UiStrings.text("app_update_failed", uiLanguage),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            }
+        }
+        updateBannerUpdate.setOnClickListener {
+            pendingUpdateInfo?.let { startUpdateDownload(it) }
+        }
+    }
+
+    fun presentAppUpdate(info: AppUpdateInfo) {
+        AppUpdateManager.savePending(applicationContext, info)
+        if (AppUpdateManager.shouldShowBanner(applicationContext, info)) {
+            showUpdateBanner(info)
+        }
+    }
+
+    fun beginAppUpdate(info: AppUpdateInfo) {
+        AppUpdateManager.savePending(applicationContext, info)
+        showUpdateBanner(info, force = true)
+        startUpdateDownload(info)
+    }
+
+    private fun presentCachedUpdate() {
+        val cached = AppUpdateManager.cachedUpdate(applicationContext)
+        if (cached != null) {
+            if (AppUpdateManager.shouldShowBanner(applicationContext, cached)) {
+                showUpdateBanner(cached)
+            }
+        } else if (::updateBanner.isInitialized && updateBanner.visibility == View.VISIBLE) {
+            hideUpdateBanner()
+        }
+    }
+
+    private fun notifyPendingUpdate() {
+        val pending = AppUpdateManager.cachedUpdate(applicationContext) ?: return
+        if (AppUpdateManager.postUpdateNotification(applicationContext, pending, uiLanguage)) {
+            AppUpdateManager.markNotified(applicationContext, pending.tag)
+        }
+    }
+
+    private fun autoCheckForUpdate() {
+        if (updateCheckInFlight) return
+        if (!AppUpdateManager.shouldAutoCheck(applicationContext)) return
+        updateCheckInFlight = true
+        Thread {
+            var info: AppUpdateInfo? = null
+            var success = false
+            try {
+                info = AppUpdateManager.fetchUpdate(applicationContext)
+                success = true
+            } catch (t: Throwable) {
+                Log.d(TAG, "update check failed: ${t.message}")
+            }
+            AppUpdateManager.markChecked(applicationContext)
+            runOnUiThread {
+                updateCheckInFlight = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (!success) return@runOnUiThread
+                if (info != null) {
+                    AppUpdateManager.savePending(applicationContext, info)
+                    if (AppUpdateManager.postUpdateNotification(applicationContext, info, uiLanguage)) {
+                        AppUpdateManager.markNotified(applicationContext, info.tag)
+                    }
+                    if (AppUpdateManager.shouldShowBanner(applicationContext, info)) {
+                        showUpdateBanner(info)
+                    }
+                } else {
+                    AppUpdateManager.clearPending(applicationContext)
+                    hideUpdateBanner()
+                }
+            }
+        }.start()
+    }
+
+    private fun renderUpdateBannerText(info: AppUpdateInfo) {
+        updateBannerTitle.text = String.format(
+            UiStrings.text("update_banner_title", uiLanguage),
+            info.version,
+        )
+        updateBannerBody.text = String.format(
+            UiStrings.text("update_banner_body", uiLanguage),
+            AppUpdateManager.installedVersion(this),
+        )
+        updateBannerUpdate.text = UiStrings.text("update_button", uiLanguage)
+        updateBannerRelease.text = UiStrings.text("release_page", uiLanguage)
+        updateBannerClose.contentDescription = UiStrings.text("close", uiLanguage)
+    }
+
+    private fun showUpdateBanner(info: AppUpdateInfo, force: Boolean = false) {
+        if (!force && !AppUpdateManager.shouldShowBanner(applicationContext, info)) return
+        val sameVisible = updateBanner.visibility == View.VISIBLE &&
+            pendingUpdateInfo?.tag == info.tag
+        pendingUpdateInfo = info
+        if (!sameVisible || force) {
+            renderUpdateBannerText(info)
+            updateBannerUpdate.isEnabled = true
+            updateBannerRelease.isEnabled = true
+        }
+        if (updateBanner.visibility != View.VISIBLE) {
+            updateBanner.animate().cancel()
+            updateBanner.visibility = View.VISIBLE
+            updateBanner.alpha = 0f
+            updateBanner.translationY = -80f * resources.displayMetrics.density
+            updateBanner.animate()
+                .translationY(0f)
+                .alpha(1f)
+                .setDuration(260)
+                .start()
+        }
+    }
+
+    private fun hideUpdateBanner() {
+        if (!::updateBanner.isInitialized || updateBanner.visibility != View.VISIBLE) return
+        updateBanner.animate().cancel()
+        updateBanner.animate()
+            .translationY(-80f * resources.displayMetrics.density)
+            .alpha(0f)
+            .setDuration(180)
+            .withEndAction {
+                updateBanner.visibility = View.GONE
+                updateBanner.translationY = 0f
+                updateBanner.alpha = 1f
+            }
+            .start()
+    }
+
+    private fun startUpdateDownload(info: AppUpdateInfo) {
+        if (info.apkUrl.isNullOrBlank() || info.checksumsUrl.isNullOrBlank()) {
+            if (!AppUpdateManager.openReleasePage(this, info)) {
+                Toast.makeText(
+                    this,
+                    UiStrings.text("app_update_failed", uiLanguage),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+            return
+        }
+        pendingUpdateInfo = info
+        updateBannerUpdate.isEnabled = false
+        updateBannerRelease.isEnabled = false
+        updateBannerBody.text = String.format(
+            UiStrings.text("update_downloading", uiLanguage),
+            0,
+        )
+        AppUpdateManager.downloadAndInstall(
+            this,
+            info,
+            uiLanguage,
+            onProgress = { percent ->
+                if (updateBanner.visibility == View.VISIBLE) {
+                    updateBannerBody.text = String.format(
+                        UiStrings.text("update_downloading", uiLanguage),
+                        percent,
+                    )
+                }
+            },
+            onInstalling = {
+                updateBannerBody.text = UiStrings.text("update_opening_installer", uiLanguage)
+            },
+            onError = { message ->
+                updateBannerBody.text = message
+                updateBannerUpdate.isEnabled = true
+                updateBannerRelease.isEnabled = true
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            },
+        )
     }
 
     private fun setupEdgeToEdge() {
@@ -274,6 +481,19 @@ class MainActivity : Activity() {
         }
         if (missing.isNotEmpty()) {
             requestPermissions(missing.toTypedArray(), REQUEST_PERMISSIONS)
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_PERMISSIONS) return
+        val pending = AppUpdateManager.cachedUpdate(applicationContext) ?: return
+        if (AppUpdateManager.postUpdateNotification(applicationContext, pending, uiLanguage)) {
+            AppUpdateManager.markNotified(applicationContext, pending.tag)
         }
     }
 

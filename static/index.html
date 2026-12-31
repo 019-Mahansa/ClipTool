@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ClipTool</title>
 <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
-<link rel="stylesheet" href="/static/style.css?v=9">
+<link rel="stylesheet" href="/static/style.css?v=10">
 </head>
 <body>
 <header>
@@ -33,6 +33,17 @@
     <div class="big"><span id="rate">0.0</span><small>msg/s</small></div>
     <div class="sub"><span data-i18n="statBaseline">baseline</span> <b id="baseline">0.0</b> &middot; <span data-i18n="statTrigger">trigger</span> &ge; <b id="threshold">8.0</b>
       &middot; <b id="messages">0</b> <span data-i18n="statMessages">messages</span> &middot; <b id="scheduled">0</b> <span data-i18n="statScheduled">clips scheduled</span></div>
+    <div class="sensitivityrow">
+      <div class="sensitivityhead">
+        <label for="spikeSensitivity" data-i18n="spikeSensitivity">Spike sensitivity</label>
+        <span class="sensitivityvalue">
+          <output id="spikeSensitivityValue" for="spikeSensitivity">5.0</output>
+          <button id="spikeSensitivityReset" type="button" class="smallbtn" data-i18n="reset">Reset</button>
+        </span>
+      </div>
+      <input id="spikeSensitivity" type="range" min="1" max="10" step="0.5" value="5">
+      <p class="hint" data-i18n="spikeSensitivityHint">Higher = more sensitive. 5.0 is the default and changes apply immediately while live.</p>
+    </div>
     <canvas id="spark" width="900" height="120"></canvas>
   </section>
 
@@ -175,7 +186,7 @@
   </section>
 </dialog>
 <!-- shortcut: manual cache bust, bump ?v= whenever app.js or style.css changes -->
-<script src="/static/i18n.js?v=3"></script>
-<script src="/static/app.js?v=17"></script>
+<script src="/static/i18n.js?v=4"></script>
+<script src="/static/app.js?v=18"></script>
 </body>
 </html>

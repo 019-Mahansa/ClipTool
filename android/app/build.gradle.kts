@@ -32,8 +32,12 @@ android {
         applicationId = "io.github.mahansa.cliptool"
         minSdk = 24
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        val releaseVersionName = providers.gradleProperty("cliptoolVersionName").orNull
+            ?: System.getenv("CLIPTOOL_VERSION_NAME")
+        val releaseVersionCode = (providers.gradleProperty("cliptoolVersionCode").orNull
+            ?: System.getenv("CLIPTOOL_VERSION_CODE"))?.toIntOrNull()
+        versionCode = releaseVersionCode ?: 1
+        versionName = releaseVersionName?.takeIf { it.isNotBlank() } ?: "1.0.0"
     }
 
     // One APK per ABI (equivalent to ABI splits, but compatible with

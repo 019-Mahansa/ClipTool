@@ -2,7 +2,18 @@ name: Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag (for example v1.3.5); empty builds 0.0.0-dev"
+        required: false
+        default: ""
   workflow_call:
+    inputs:
+      version:
+        description: "Release tag (for example v1.3.5)"
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -56,9 +67,22 @@ jobs:
           CLIPTOOL_KEYSTORE_PASSWORD: ${{ secrets.CLIPTOOL_KEYSTORE_PASSWORD }}
           CLIPTOOL_KEY_ALIAS: ${{ secrets.CLIPTOOL_KEY_ALIAS }}
           CLIPTOOL_KEY_PASSWORD: ${{ secrets.CLIPTOOL_KEY_PASSWORD }}
+          CLIPTOOL_VERSION_REF: ${{ inputs.version }}
         run: |
           set -euo pipefail
           export CLIPTOOL_BUILD_PYTHON="$(python -c 'import sys; print(sys.executable)')"
+          VERSION_REF="${CLIPTOOL_VERSION_REF:-}"
+          if [ -z "$VERSION_REF" ] && [ "${GITHUB_REF_TYPE:-}" = "tag" ]; then
+            VERSION_REF="${GITHUB_REF_NAME:-}"
+          fi
+          if [[ "$VERSION_REF" =~ ^v?([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            VERSION_NAME="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+            VERSION_CODE=$((10#${BASH_REMATCH[1]} * 10000 + 10#${BASH_REMATCH[2]} * 100 + 10#${BASH_REMATCH[3]}))
+          else
+            VERSION_NAME="0.0.0-dev"
+            VERSION_CODE=1
+          fi
+          echo "Android version: $VERSION_NAME ($VERSION_CODE)"
           cd android
           chmod +x gradlew
           if [ -n "${CLIPTOOL_KEYSTORE_BASE64:-}" ]; then
@@ -72,10 +96,14 @@ jobs:
             printf '%s' "$CLIPTOOL_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
             export CLIPTOOL_KEYSTORE_PATH="$KEYSTORE_PATH"
             BUILD_TYPE=release
-            ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace
+            ./gradlew testDebugUnitTest assembleRelease --no-daemon --stacktrace \
+              -PcliptoolVersionName="$VERSION_NAME" \
+              -PcliptoolVersionCode="$VERSION_CODE"
           else
             BUILD_TYPE=debug
-            ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace
+            ./gradlew testDebugUnitTest assembleDebug --no-daemon --stacktrace \
+              -PcliptoolVersionName="$VERSION_NAME" \
+              -PcliptoolVersionCode="$VERSION_CODE"
           fi
           echo "build_type=$BUILD_TYPE" >> "$GITHUB_OUTPUT"
 

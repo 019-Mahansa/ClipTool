@@ -89,6 +89,55 @@
             android:textColor="@color/cliptool_dim"
             android:textSize="12sp" />
 
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="14dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/cliptool_line" />
+
+        <TextView
+            android:id="@+id/app_update_heading"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Update App"
+            android:textColor="@color/cliptool_text"
+            android:textSize="14sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/app_version_text"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/cliptool_dim"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/app_update_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/cliptool_dim"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/check_app_update"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="44dp"
+            android:text="Check for updates" />
+
+        <Button
+            android:id="@+id/install_app_update"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:minHeight="44dp"
+            android:text="Update"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/save_settings"
             android:layout_width="match_parent"

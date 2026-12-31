@@ -15,6 +15,7 @@ let lastStatus = "";
 let previewRequested = false;
 let subtitleOn = true;
 let subtitleDraft = null;
+let sensitivityDirty = false;
 let clientError = "";
 let isAndroid = false;
 let latestState = null;
@@ -139,6 +140,29 @@ if (window.__clipToolSharedUrl) {
 function fmtUptime(sec) {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   return [h, m, s].map((v) => String(v).padStart(2, "0")).join(":");
+}
+
+function formatSensitivity(value) {
+  return (Math.round((+value || 5) * 10) / 10).toFixed(1);
+}
+
+function setSensitivityControls(value) {
+  const slider = $("spikeSensitivity");
+  slider.value = String(value);
+  $("spikeSensitivityValue").textContent = formatSensitivity(value);
+}
+
+async function saveSensitivity(value) {
+  try {
+    await post("/api/config", { spike_sensitivity: value });
+    clientError = "";
+    sensitivityDirty = false;
+  } catch (e) {
+    sensitivityDirty = false;
+    const current = latestState?.spike_sensitivity ?? 5;
+    setSensitivityControls(current);
+    flashError(e.message);
+  }
 }
 
 function drawSpark(state) {
@@ -463,6 +487,11 @@ function render(state) {
   $("rate").textContent = state.rate.toFixed(1);
   $("baseline").textContent = state.baseline.toFixed(1);
   $("threshold").textContent = state.threshold.toFixed(1);
+  if (!sensitivityDirty && document.activeElement !== $("spikeSensitivity")) {
+    setSensitivityControls(state.spike_sensitivity ?? 5);
+  } else if (!sensitivityDirty) {
+    $("spikeSensitivityValue").textContent = formatSensitivity($("spikeSensitivity").value);
+  }
   $("messages").textContent = state.messages;
   $("scheduled").textContent = state.clips_scheduled;
   const log = $("log");
@@ -688,6 +717,18 @@ $("save").onclick = async () => {
   if (subtitleDraft && !isAndroid) await saveSubtitle();
 };
 $("savesub").onclick = saveSubtitle;
+$("spikeSensitivity").addEventListener("input", () => {
+  sensitivityDirty = true;
+  $("spikeSensitivityValue").textContent = formatSensitivity($("spikeSensitivity").value);
+});
+$("spikeSensitivity").addEventListener("change", () => {
+  saveSensitivity(Number($("spikeSensitivity").value));
+});
+$("spikeSensitivityReset").onclick = () => {
+  sensitivityDirty = true;
+  setSensitivityControls(5);
+  saveSensitivity(5);
+};
 $("subtogg").onclick = async () => {
   if (isAndroid) return;
   const next = !subtitleOn;

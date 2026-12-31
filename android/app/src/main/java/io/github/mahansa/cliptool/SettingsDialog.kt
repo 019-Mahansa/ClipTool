@@ -56,6 +56,11 @@ object SettingsDialog {
         val ytdlpStatusText = view.findViewById<TextView>(R.id.ytdlp_status)
         val updateButton = view.findViewById<Button>(R.id.update_ytdlp)
         val resetButton = view.findViewById<Button>(R.id.reset_ytdlp)
+        val appUpdateHeading = view.findViewById<TextView>(R.id.app_update_heading)
+        val appVersionText = view.findViewById<TextView>(R.id.app_version_text)
+        val appUpdateStatus = view.findViewById<TextView>(R.id.app_update_status)
+        val checkAppUpdateButton = view.findViewById<Button>(R.id.check_app_update)
+        val installAppUpdateButton = view.findViewById<Button>(R.id.install_app_update)
 
         fun text(key: String) = UiStrings.text(key, language)
 
@@ -64,6 +69,12 @@ object SettingsDialog {
         subtitleNote.text = text("subtitle_android_note")
         ytdlpHeading.text = text("ytdlp_heading")
         resetButton.text = text("ytdlp_reset")
+        appUpdateHeading.text = text("update_app_heading")
+        appVersionText.text = String.format(
+            text("app_version"),
+            AppUpdateManager.installedVersion(activity),
+        )
+        checkAppUpdateButton.text = text("check_app_update")
         saveSettingsButton.text = text("save")
         sysreqLink.text = text("system_requirements_link")
         sysreqLink.paintFlags = sysreqLink.paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
@@ -215,6 +226,51 @@ object SettingsDialog {
             .setView(view)
             .setNegativeButton(text("cancel"), null)
             .create()
+
+        fun showUpdateButton(info: AppUpdateInfo) {
+            appUpdateStatus.text = String.format(text("app_update_available"), info.version)
+            installAppUpdateButton.visibility = View.VISIBLE
+            installAppUpdateButton.text = String.format(text("update_to_version"), info.version)
+            installAppUpdateButton.setOnClickListener {
+                if (dialog.isShowing) dialog.dismiss()
+                (activity as? MainActivity)?.beginAppUpdate(info)
+            }
+        }
+
+        AppUpdateManager.cachedUpdate(activity)?.let { showUpdateButton(it) }
+
+        checkAppUpdateButton.setOnClickListener {
+            checkAppUpdateButton.isEnabled = false
+            appUpdateStatus.text = text("checking_app_update")
+            installAppUpdateButton.visibility = View.GONE
+            Thread {
+                var info: AppUpdateInfo? = null
+                var failed = false
+                try {
+                    info = AppUpdateManager.fetchUpdate(activity.applicationContext)
+                } catch (_: Throwable) {
+                    failed = true
+                }
+                mainHandler.post {
+                    if (!dialog.isShowing) return@post
+                    checkAppUpdateButton.isEnabled = true
+                    if (failed) {
+                        appUpdateStatus.text = text("app_update_failed")
+                        installAppUpdateButton.visibility = View.GONE
+                    } else if (info == null) {
+                        appUpdateStatus.text = String.format(
+                            text("app_up_to_date"),
+                            AppUpdateManager.installedVersion(activity),
+                        )
+                        installAppUpdateButton.visibility = View.GONE
+                    } else {
+                        AppUpdateManager.savePending(activity.applicationContext, info)
+                        (activity as? MainActivity)?.presentAppUpdate(info)
+                        showUpdateButton(info)
+                    }
+                }
+            }.start()
+        }
 
         dialog.setOnShowListener {
             suppressSelection = false

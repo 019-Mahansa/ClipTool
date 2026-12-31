@@ -64,6 +64,7 @@ main {
 }
 
 .card {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -103,12 +104,25 @@ button.primary { background: var(--accent); color: #0d0f12; border-color: var(--
 button:disabled { opacity: .45; cursor: default; }
 button.smallbtn { padding: 7px 10px; font-size: 12px; }
 
-.error { color: var(--danger); flex-basis: 100%; min-height: 1em; }
+.error { color: var(--danger); flex-basis: 100%; min-width: 0; min-height: 1em; overflow-wrap: anywhere; }
 
 .stats .big { font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .stats .big small { font-size: 14px; color: var(--dim); font-weight: 400; margin-left: 8px; }
 .stats .sub { color: var(--dim); margin: 8px 0 12px; }
 .stats b { color: var(--text); font-variant-numeric: tabular-nums; }
+.sensitivityrow { margin: 0 0 12px; }
+.sensitivityhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sensitivityhead label { font-weight: 600; }
+.sensitivityvalue { display: inline-flex; align-items: center; gap: 8px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.sensitivityrow input[type="range"] {
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--accent);
+}
+.sensitivityrow .hint { margin: 2px 0 0; }
 #spark { width: 100%; height: 120px; display: block; }
 
 .grid {
@@ -265,11 +279,15 @@ dialog .hint { margin-top: 12px; }
 
 pre#log {
   margin: 0;
+  min-width: 0;
+  max-width: 100%;
   max-height: 220px;
   overflow: auto;
   font: 12px/1.5 ui-monospace, Consolas, monospace;
   color: var(--dim);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 @media (max-width: 760px) {

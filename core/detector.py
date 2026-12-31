@@ -1,8 +1,39 @@
 """Detect live chat rate spikes. No I/O so it is easy to test."""
 from __future__ import annotations
 
+import math
 import statistics
 from collections import Counter, deque
+
+DEFAULT_SENSITIVITY = 5.0
+SENSITIVITY_MIN = 1.0
+SENSITIVITY_MAX = 10.0
+_BASE_K = 3.0
+_BASE_MIN_RATE = 8.0
+
+
+def parse_sensitivity(value: object) -> float:
+    if isinstance(value, bool):
+        raise ValueError("invalid spike sensitivity")
+    try:
+        number = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("invalid spike sensitivity") from exc
+    if not math.isfinite(number):
+        raise ValueError("invalid spike sensitivity")
+    return min(max(number, SENSITIVITY_MIN), SENSITIVITY_MAX)
+
+
+def sensitivity_factor(value: float) -> float:
+    """Map 1..10 sensitivity to a threshold multiplier (5 = current defaults)."""
+    factor = 2 ** ((DEFAULT_SENSITIVITY - parse_sensitivity(value)) / 3.5)
+    return factor
+
+
+def sensitivity_params(value: float) -> tuple[float, float]:
+    """Return detector (k, min_rate) for a spike sensitivity value."""
+    factor = sensitivity_factor(value)
+    return round(_BASE_K * factor, 3), round(_BASE_MIN_RATE * factor, 3)
 
 
 class SpikeDetector:

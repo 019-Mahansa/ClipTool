@@ -51,6 +51,8 @@ jobs:
 
   android:
     uses: ./.github/workflows/android-apk.yml
+    with:
+      version: ${{ github.ref_name }}
     secrets: inherit
 
   release:

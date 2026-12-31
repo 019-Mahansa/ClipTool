@@ -70,6 +70,14 @@ def test_android_api_bridge_flow(tmp_path, monkeypatch):
         state = json.loads(api.state())
         assert state["video_resolution"] == "540x960"
         assert state["video_preset"] == "ultrafast"
+        assert state["spike_sensitivity"] == 5.0
+        assert json.loads(api.save_config(json.dumps({
+            "spike_sensitivity": 7.5,
+        })))["ok"] is True
+        assert json.loads(api.state())["spike_sensitivity"] == 7.5
+        assert json.loads(api.save_config(json.dumps({
+            "spike_sensitivity": "bad",
+        })))["ok"] is False
 
         clip_meta = {"file": "ch_3.mp4", "score": 2.0}
         api.manager._record_clip(clip_meta, tmp_path / "clips" / "ch_3.mp4")

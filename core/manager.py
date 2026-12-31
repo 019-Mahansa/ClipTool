@@ -16,13 +16,15 @@ from . import runtime
 from .chat import ChatWatcher, download_chat, read_offsets
 from .clipper import (DEFAULT_PRESET, DEFAULT_RESOLUTION, ENCODER_PRESETS,
                       VIDEO_PROFILES, pick_segments, render)
-from .detector import SpikeDetector, find_spikes
+from .detector import (DEFAULT_SENSITIVITY, SpikeDetector, find_spikes,
+                       parse_sensitivity, sensitivity_params)
 from .recorder import Recorder, download_section, resolve
 
 DEFAULT_WEBCAM = {"x": 0.68, "y": 0.03, "w": 0.29, "h": 0.40}
 DEFAULT_GAMEPLAY = {"x": 0.0, "y": 0.0, "w": 1.0, "h": 1.0}
 DEFAULT_CONFIG = {"pre": 20, "post": 30, "cooldown": 60, "window": 10,
                   "baseline_window": 300, "k": 3, "min_rate": 8,
+                  "spike_sensitivity": DEFAULT_SENSITIVITY,
                   "max_clip": 50, "subtitles": True,
                   "subtitle_model": "small", "subtitle_language": None,
                   "subtitle_y": 0.51, "subtitle_size": 76,
@@ -80,6 +82,12 @@ class Manager:
                 "auto_mediacodec" if runtime.is_android() else DEFAULT_PRESET)
         if runtime.is_android():
             self.config["subtitles"] = False
+        try:
+            self.config["spike_sensitivity"] = parse_sensitivity(
+                self.config.get("spike_sensitivity", DEFAULT_SENSITIVITY))
+        except ValueError:
+            self.config["spike_sensitivity"] = DEFAULT_SENSITIVITY
+        self._sync_spike_params()
         self.status = "idle"
         self.error: str | None = None
         self.url = ""
@@ -133,6 +141,7 @@ class Manager:
             "android": runtime.is_android(),
             "video_resolution": self.config.get("video_resolution", DEFAULT_RESOLUTION),
             "video_preset": self.config.get("video_preset", DEFAULT_PRESET),
+            "spike_sensitivity": self.config.get("spike_sensitivity", DEFAULT_SENSITIVITY),
             "video_profiles": VIDEO_PROFILES,
             "encoder_presets": ENCODER_PRESETS,
             "vod_curve": self.vod_curve if self.status in ("vod", "done") else [],
@@ -170,6 +179,12 @@ class Manager:
 
     def log(self, msg: str) -> None:
         self.logs.append(f"{time.strftime('%H:%M:%S')} {msg}")
+
+    def _sync_spike_params(self) -> None:
+        k, min_rate = sensitivity_params(
+            self.config.get("spike_sensitivity", DEFAULT_SENSITIVITY))
+        self.config["k"] = k
+        self.config["min_rate"] = min_rate
 
     # ---- channel rect ----
 
@@ -238,6 +253,16 @@ class Manager:
             self.config["subtitle_y"] = min(max(float(patch["subtitle_y"]), 0.0), 1.0)
         if "subtitle_size" in patch:
             self.config["subtitle_size"] = min(max(int(patch["subtitle_size"]), 20), 200)
+        if "spike_sensitivity" in patch:
+            self.config["spike_sensitivity"] = parse_sensitivity(
+                patch["spike_sensitivity"])
+            self._sync_spike_params()
+            self.detector.k = self.config["k"]
+            self.detector.min_rate = self.config["min_rate"]
+            if self.vod_snapshot is not None:
+                baseline = float(self.vod_snapshot.get("baseline", 0.0))
+                self.vod_snapshot["threshold"] = round(
+                    max(self.config["k"] * baseline, self.config["min_rate"]), 2)
         if runtime.is_android():
             self.config["subtitles"] = False
         self.config.pop("subtitle_x", None)
@@ -249,6 +274,10 @@ class Manager:
         if "video_resolution" in patch or "video_preset" in patch:
             self.log(f"video: {self.config.get('video_resolution')} "
                      f"{self.config.get('video_preset')}")
+        if "spike_sensitivity" in patch:
+            self.log(
+                f"spike sensitivity: {self.config['spike_sensitivity']:g} "
+                f"(k {self.config['k']:g}, min {self.config['min_rate']:g} msg/s)")
 
     @staticmethod
     def _load_json(path: Path, default):

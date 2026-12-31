@@ -279,3 +279,43 @@ def test_android_defaults_lock_subtitles_and_use_mobile_profile(tmp_path, monkey
     assert manager.config["subtitles"] is False
     assert manager.config["video_resolution"] == "1080x1920"
     assert manager.config["video_preset"] == "faster"
+
+
+def test_spike_sensitivity_updates_detector_and_persists(tmp_path):
+    from core.detector import sensitivity_params
+
+    manager = Manager(tmp_path)
+    assert manager.state()["spike_sensitivity"] == 5.0
+    manager.save_config({"spike_sensitivity": 8.0})
+    expected_k, expected_min = sensitivity_params(8.0)
+    assert manager.config["spike_sensitivity"] == 8.0
+    assert manager.config["k"] == expected_k
+    assert manager.config["min_rate"] == expected_min
+    assert manager.detector.k == expected_k
+    assert manager.detector.min_rate == expected_min
+    assert manager.state()["spike_sensitivity"] == 8.0
+    reloaded = Manager(tmp_path)
+    assert reloaded.config["spike_sensitivity"] == 8.0
+    assert reloaded.detector.k == expected_k
+    assert reloaded.detector.min_rate == expected_min
+
+
+def test_spike_sensitivity_clamps_and_rejects_bad_values(tmp_path):
+    manager = Manager(tmp_path)
+    manager.save_config({"spike_sensitivity": 99})
+    assert manager.config["spike_sensitivity"] == 10.0
+    manager.save_config({"spike_sensitivity": 0})
+    assert manager.config["spike_sensitivity"] == 1.0
+    with pytest.raises(ValueError, match="invalid spike sensitivity"):
+        manager.save_config({"spike_sensitivity": "nope"})
+    with pytest.raises(ValueError, match="invalid spike sensitivity"):
+        manager.save_config({"spike_sensitivity": True})
+
+
+def test_spike_sensitivity_updates_vod_threshold(tmp_path):
+    manager = Manager(tmp_path)
+    manager._set_vod_curve([1.0] * 100)
+    before = manager.state()["threshold"]
+    manager.save_config({"spike_sensitivity": 9.0})
+    after = manager.state()["threshold"]
+    assert after < before
